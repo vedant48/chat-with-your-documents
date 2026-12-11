@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-11T20:20:07.398Z",
+  "title": "Design System: DocChat",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Muted Document Blue",
+        "canonical": "#405a9b",
+        "tonalRamp": ["oklch(15% 0.110 266)", "oklch(25% 0.110 266)", "oklch(35% 0.110 266)", "oklch(45% 0.110 266)", "oklch(55% 0.110 266)", "oklch(65% 0.110 266)", "oklch(80% 0.110 266)", "oklch(95% 0.110 266)"]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Deep Document Blue",
+        "canonical": "#324a88",
+        "tonalRamp": ["oklch(15% 0.107 266)", "oklch(25% 0.107 266)", "oklch(35% 0.107 266)", "oklch(45% 0.107 266)", "oklch(55% 0.107 266)", "oklch(65% 0.107 266)", "oklch(80% 0.107 266)", "oklch(95% 0.107 266)"]
+      },
+      "accent-soft": {
+        "role": "secondary",
+        "displayName": "Blue Mist",
+        "canonical": "#edf0f8",
+        "tonalRamp": ["oklch(15% 0.011 269.5)", "oklch(25% 0.011 269.5)", "oklch(35% 0.011 269.5)", "oklch(45% 0.011 269.5)", "oklch(55% 0.011 269.5)", "oklch(65% 0.011 269.5)", "oklch(80% 0.011 269.5)", "oklch(95% 0.011 269.5)"]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Cool Canvas",
+        "canonical": "#f7f8fa",
+        "tonalRamp": ["oklch(15% 0.003 264.5)", "oklch(25% 0.003 264.5)", "oklch(35% 0.003 264.5)", "oklch(45% 0.003 264.5)", "oklch(55% 0.003 264.5)", "oklch(65% 0.003 264.5)", "oklch(80% 0.003 264.5)", "oklch(95% 0.003 264.5)"]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "#ffffff",
+        "tonalRamp": ["oklch(15% 0.000 90)", "oklch(25% 0.000 90)", "oklch(35% 0.000 90)", "oklch(45% 0.000 90)", "oklch(55% 0.000 90)", "oklch(65% 0.000 90)", "oklch(80% 0.000 90)", "oklch(95% 0.000 90)"]
+      },
+      "surface-subtle": {
+        "role": "neutral",
+        "displayName": "Soft Mist",
+        "canonical": "#f1f3f7",
+        "tonalRamp": ["oklch(15% 0.006 264.5)", "oklch(25% 0.006 264.5)", "oklch(35% 0.006 264.5)", "oklch(45% 0.006 264.5)", "oklch(55% 0.006 264.5)", "oklch(65% 0.006 264.5)", "oklch(80% 0.006 264.5)", "oklch(95% 0.006 264.5)"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Charcoal Ink",
+        "canonical": "#20232a",
+        "tonalRamp": ["oklch(15% 0.014 267)", "oklch(25% 0.014 267)", "oklch(35% 0.014 267)", "oklch(45% 0.014 267)", "oklch(55% 0.014 267)", "oklch(65% 0.014 267)", "oklch(80% 0.014 267)", "oklch(95% 0.014 267)"]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Quiet Ink",
+        "canonical": "#656c79",
+        "tonalRamp": ["oklch(15% 0.022 262.9)", "oklch(25% 0.022 262.9)", "oklch(35% 0.022 262.9)", "oklch(45% 0.022 262.9)", "oklch(55% 0.022 262.9)", "oklch(65% 0.022 262.9)", "oklch(80% 0.022 262.9)", "oklch(95% 0.022 262.9)"]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Secondary Ink",
+        "canonical": "#3b4352",
+        "tonalRamp": ["oklch(15% 0.028 263)", "oklch(25% 0.028 263)", "oklch(35% 0.028 263)", "oklch(45% 0.028 263)", "oklch(55% 0.028 263)", "oklch(65% 0.028 263)", "oklch(80% 0.028 263)", "oklch(95% 0.028 263)"]
+      },
+      "ink-navigation": {
+        "role": "neutral",
+        "displayName": "Navigation Ink",
+        "canonical": "#596170",
+        "tonalRamp": ["oklch(15% 0.026 263.1)", "oklch(25% 0.026 263.1)", "oklch(35% 0.026 263.1)", "oklch(45% 0.026 263.1)", "oklch(55% 0.026 263.1)", "oklch(65% 0.026 263.1)", "oklch(80% 0.026 263.1)", "oklch(95% 0.026 263.1)"]
+      },
+      "ink-suggestion": {
+        "role": "neutral",
+        "displayName": "Suggestion Ink",
+        "canonical": "#505867",
+        "tonalRamp": ["oklch(15% 0.026 263)", "oklch(25% 0.026 263)", "oklch(35% 0.026 263)", "oklch(45% 0.026 263)", "oklch(55% 0.026 263)", "oklch(65% 0.026 263)", "oklch(80% 0.026 263)", "oklch(95% 0.026 263)"]
+      },
+      "ink-source": {
+        "role": "neutral",
+        "displayName": "Source Ink",
+        "canonical": "#373d49",
+        "tonalRamp": ["oklch(15% 0.022 264.2)", "oklch(25% 0.022 264.2)", "oklch(35% 0.022 264.2)", "oklch(45% 0.022 264.2)", "oklch(55% 0.022 264.2)", "oklch(65% 0.022 264.2)", "oklch(80% 0.022 264.2)", "oklch(95% 0.022 264.2)"]
+      },
+      "ink-citation": {
+        "role": "neutral",
+        "displayName": "Citation Ink",
+        "canonical": "#4c5565",
+        "tonalRamp": ["oklch(15% 0.029 262)", "oklch(25% 0.029 262)", "oklch(35% 0.029 262)", "oklch(45% 0.029 262)", "oklch(55% 0.029 262)", "oklch(65% 0.029 262)", "oklch(80% 0.029 262)", "oklch(95% 0.029 262)"]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e4e7ed",
+        "tonalRamp": ["oklch(15% 0.009 264.5)", "oklch(25% 0.009 264.5)", "oklch(35% 0.009 264.5)", "oklch(45% 0.009 264.5)", "oklch(55% 0.009 264.5)", "oklch(65% 0.009 264.5)", "oklch(80% 0.009 264.5)", "oklch(95% 0.009 264.5)"]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Line",
+        "canonical": "#d3d8e2",
+        "tonalRamp": ["oklch(15% 0.015 264.5)", "oklch(25% 0.015 264.5)", "oklch(35% 0.015 264.5)", "oklch(45% 0.015 264.5)", "oklch(55% 0.015 264.5)", "oklch(65% 0.015 264.5)", "oklch(80% 0.015 264.5)", "oklch(95% 0.015 264.5)"]
+      },
+      "success": {
+        "role": "tertiary",
+        "displayName": "Grounded Green",
+        "canonical": "#245b45",
+        "tonalRamp": ["oklch(15% 0.069 164.3)", "oklch(25% 0.069 164.3)", "oklch(35% 0.069 164.3)", "oklch(45% 0.069 164.3)", "oklch(55% 0.069 164.3)", "oklch(65% 0.069 164.3)", "oklch(80% 0.069 164.3)", "oklch(95% 0.069 164.3)"]
+      },
+      "success-surface": {
+        "role": "neutral",
+        "displayName": "Soft Grounded Green",
+        "canonical": "#eff7f2",
+        "tonalRamp": ["oklch(15% 0.011 158.8)", "oklch(25% 0.011 158.8)", "oklch(35% 0.011 158.8)", "oklch(45% 0.011 158.8)", "oklch(55% 0.011 158.8)", "oklch(65% 0.011 158.8)", "oklch(80% 0.011 158.8)", "oklch(95% 0.011 158.8)"]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Muted Error Red",
+        "canonical": "#8e3434",
+        "tonalRamp": ["oklch(15% 0.123 23.3)", "oklch(25% 0.123 23.3)", "oklch(35% 0.123 23.3)", "oklch(45% 0.123 23.3)", "oklch(55% 0.123 23.3)", "oklch(65% 0.123 23.3)", "oklch(80% 0.123 23.3)", "oklch(95% 0.123 23.3)"]
+      },
+      "danger-surface": {
+        "role": "neutral",
+        "displayName": "Soft Error Red",
+        "canonical": "#fff3f2",
+        "tonalRamp": ["oklch(15% 0.013 23.2)", "oklch(25% 0.013 23.2)", "oklch(35% 0.013 23.2)", "oklch(45% 0.013 23.2)", "oklch(55% 0.013 23.2)", "oklch(65% 0.013 23.2)", "oklch(80% 0.013 23.2)", "oklch(95% 0.013 23.2)"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Library Heading", "purpose": "Primary page heading." },
+      "headline": { "displayName": "Chat Welcome", "purpose": "First-run question prompt." },
+      "title": { "displayName": "Conversation Title", "purpose": "Current document chat heading." },
+      "body": { "displayName": "Interface Body", "purpose": "General explanatory and interface copy." },
+      "label": { "displayName": "Control Label", "purpose": "Compact form labels and navigation." },
+      "button": { "displayName": "Button Text", "purpose": "Primary and secondary action labels." },
+      "input": { "displayName": "Input Text", "purpose": "Document and model form fields." },
+      "navigation": { "displayName": "Navigation Text", "purpose": "Top-level navigation links." },
+      "caption": { "displayName": "Citation Caption", "purpose": "Compact citation disclosure labels." },
+      "mono": { "displayName": "Code", "purpose": "Code blocks and model identifiers." }
+    },
+    "shadows": [
+      { "name": "working-surface", "value": "0 2px 6px rgb(26 37 62 / 3%), 0 10px 28px -22px rgb(26 37 62 / 18%)", "purpose": "Subtle lift on the upload panel." },
+      { "name": "persistent-composer", "value": "0 3px 7px rgb(24 34 57 / 4%), 0 10px 30px -20px rgb(24 34 57 / 24%)", "purpose": "Separate the chat composer from the scrolling thread." }
+    ],
+    "motion": [
+      { "name": "control-lift", "value": "transform 150ms ease", "purpose": "Small hover lift for primary actions." },
+      { "name": "welcome-entry", "value": "transform and opacity, 420ms cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Gently establish the empty chat state." }
+    ],
+    "breakpoints": [
+      { "name": "tablet", "value": "720px" },
+      { "name": "phone", "value": "520px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Blue action for primary upload and send tasks.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Add to library</button>",
+      "css": ".ds-btn-primary{min-height:42px;padding:0 15px;border:1px solid #405a9b;border-radius:10px;background:#405a9b;color:#fff;font:550 12px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;cursor:pointer;transition:transform 150ms ease}.ds-btn-primary:hover{border-color:#324a88;background:#324a88;transform:translateY(-1px)}.ds-btn-primary:focus-visible{outline:3px solid #405a9b;outline-offset:3px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Quiet bordered alternative for secondary actions.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\">Open chat</button>",
+      "css": ".ds-btn-secondary{min-height:36px;padding:0 12px;border:1px solid #d3d8e2;border-radius:10px;background:#fff;color:#3b4352;font:550 12px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;cursor:pointer}.ds-btn-secondary:hover{border-color:#aab3c4;background:#f8f9fb}.ds-btn-secondary:focus-visible{outline:3px solid #405a9b;outline-offset:3px}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "text-field",
+      "description": "Compact white field with a visible blue keyboard focus state.",
+      "html": "<input class=\"ds-input\" aria-label=\"Document name\" placeholder=\"e.g. Research notes…\">",
+      "css": ".ds-input{width:100%;height:42px;padding:0 12px;border:1px solid #d3d8e2;border-radius:10px;background:#fff;color:#20232a;font:400 13px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}.ds-input::placeholder{color:#626b78}.ds-input:focus-visible{border-color:#405a9b;outline:3px solid #405a9b;outline-offset:2px}"
+    },
+    {
+      "name": "Top Navigation",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Sticky white header with understated active navigation.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Main navigation\"><a href=\"#documents\" aria-current=\"page\">Documents</a><a href=\"#settings\">Settings</a></nav>",
+      "css": ".ds-nav{display:flex;gap:5px;padding:8px;background:#fff;border-bottom:1px solid #e4e7ed;font:510 13px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}.ds-nav a{padding:8px 12px;border-radius:9px;color:#596170;text-decoration:none}.ds-nav a:hover,.ds-nav a[aria-current=page]{background:#f2f4f8;color:#28334d}.ds-nav a:focus-visible{outline:3px solid #405a9b;outline-offset:3px}"
+    },
+    {
+      "name": "Suggested Question",
+      "kind": "chip",
+      "refersTo": "suggestion-button",
+      "description": "A small prompt that fills the chat composer.",
+      "html": "<button type=\"button\" class=\"ds-chip\">Give me a concise summary <span aria-hidden=\"true\">↗</span></button>",
+      "css": ".ds-chip{display:inline-flex;min-height:38px;align-items:center;gap:10px;padding:0 13px;border:1px solid #e4e7ed;border-radius:999px;background:#fff;color:#505867;font:520 12px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;cursor:pointer;transition:transform 140ms ease}.ds-chip:hover{background:#f7f8fb;color:#334a80;transform:translateY(-1px)}.ds-chip:focus-visible{outline:3px solid #405a9b;outline-offset:3px}"
+    },
+    {
+      "name": "Upload Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "White upload surface with a fine border and restrained depth.",
+      "html": "<section class=\"ds-panel\" aria-label=\"Add a PDF\"><h2>Add a PDF</h2><p>Give it a name, then choose a file to make it searchable.</p></section>",
+      "css": ".ds-panel{padding:23px 24px 24px;border:1px solid #e4e7ed;border-radius:17px;background:#fff;box-shadow:0 2px 6px rgb(26 37 62 / 3%),0 10px 28px -22px rgb(26 37 62 / 18%);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}.ds-panel h2{margin:0;color:#292d35;font-size:16px;font-weight:620}.ds-panel p{margin:4px 0 0;color:#656c79;font-size:13px;line-height:1.5}"
+    },
+    {
+      "name": "Source Context",
+      "kind": "custom",
+      "refersTo": "document-source-context",
+      "description": "Keeps the active PDF visible beside the conversation title.",
+      "html": "<div class=\"ds-source\"><span class=\"ds-source-label\">Answering from</span><strong>Research brief.pdf</strong><span class=\"ds-source-check\" aria-label=\"Answers use retrieved passages\">✓</span></div>",
+      "css": ".ds-source{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e4e7ed;border-radius:12px;background:#fff;color:#373d49;font:570 12px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}.ds-source-label{color:#626b78;font-size:10px}.ds-source-check{display:grid;width:22px;height:22px;place-items:center;margin-left:auto;border-radius:50%;background:#eef5f0;color:#397158}"
+    },
+    {
+      "name": "Citation Disclosure",
+      "kind": "custom",
+      "refersTo": "citation-details",
+      "description": "Expands source pages and excerpts inline with the answer.",
+      "html": "<details class=\"ds-citation\"><summary>2 sources · p. 3 · p. 8</summary><blockquote>Supporting passage from the document.</blockquote></details>",
+      "css": ".ds-citation{max-width:620px;margin-top:15px;border:1px solid #e4e7ed;border-radius:11px;background:#fff;color:#4c5565;font:580 11px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}.ds-citation summary{padding:12px;cursor:pointer}.ds-citation blockquote{margin:0 10px 10px;padding:9px 10px;border:1px solid #eaecf0;border-radius:8px;background:#fafbfc;color:#555e6d;font-size:12px;line-height:1.55}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Quiet Document Focus",
+    "overview": "This name describes the implemented visual direction, not a separately confirmed brand identity. The interface borrows the familiar rhythm of contemporary AI chat—one readable thread, a persistent composer, and clear source context—while keeping its own restrained, document-first expression.\n\nCool paper surfaces, dark ink, a muted blue signal, and native system typography keep attention on the PDF and its answers. The active document remains visible in chat, while citations expand in place so readers can verify the supporting passage without leaving the conversation. The Apple-inspired restraint requested for this work is a visual constraint only; do not reproduce Apple branding or proprietary assets.",
+    "keyCharacteristics": [
+      "Quiet, cool neutrals with one restrained blue accent.",
+      "Clear hierarchy, generous whitespace, and responsive single-column reading.",
+      "Evidence remains inspectable beside grounded answers."
+    ],
+    "rules": [
+      { "name": "The Evidence-First Rule", "body": "Blue supports navigation and interaction; citations and the active PDF—not decoration—carry the visual emphasis.", "section": "colors" },
+      { "name": "The Native Voice Rule", "body": "Use the system font stack; do not add a remote display font that competes with the document.", "section": "typography" }
+    ],
+    "dos": [
+      "Do keep the active document and cited evidence visible and easy to verify.",
+      "Do preserve a single readable conversation column and a persistent composer.",
+      "Do use the existing restrained blue, neutral surfaces, system typography, and accessible focus states.",
+      "Do make loading, errors, empty states, and mobile layouts explicit."
+    ],
+    "donts": [
+      "Don't imply multi-document conversations, a conversation list, or streaming; the current API does not provide them.",
+      "Don't remove citations or present unsupported answers as document-grounded.",
+      "Don't copy Apple branding, product names, icons, or other proprietary assets.",
+      "Don't add decorative rails, external fonts, or heavy shadows that compete with the source material."
+    ]
+  }
+}

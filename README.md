@@ -15,6 +15,8 @@ TypeScript monorepo for a document-chat application.
 ├── supabase/
 │   └── schema.sql       # pgvector schema, indexes, and match_chunks RPC
 ├── web/                 # Next.js App Router + TypeScript + Tailwind frontend
+├── DESIGN.md            # Visual design system and reusable UI guidance
+├── PRODUCT.md           # Repository-inferred product behavior and constraints
 ├── .gitignore
 ├── AGENTS.md
 ├── AI-NOTES.md          # Step-by-step prompt & build log
@@ -43,6 +45,26 @@ npm run dev
 ```
 
 The Next.js app runs on `http://localhost:3000`.
+
+### Using the web app
+
+- **Documents (`/`):** upload a PDF with a title, then open it from your library. The library shows each document's version and ingested passage count.
+- **Document chat (`/documents/:id`):** ask questions about one selected PDF. The conversation keeps that source visible, and each answer can expand its cited page snippets. Press `Enter` to ask or `Shift+Enter` for a new line.
+- **Model settings (`/settings`):** choose Gemini or OpenAI, configure a model, and save the provider key through the API. Keys remain server-side.
+
+The visual system and reusable interface guidance are documented in [DESIGN.md](DESIGN.md).
+
+The web app uses `NEXT_PUBLIC_API_URL` when set; otherwise, it calls `http://localhost:4000`. It does not connect to Supabase from browser code.
+
+### Chat API flow
+
+The Express API owns chat persistence and retrieval:
+
+1. `POST /api/chats` accepts a `documentId` and returns the existing chat for that document or creates one.
+2. `GET /api/chats/:id/messages` returns its ordered message history.
+3. `POST /api/chats/:id/messages` accepts a question, retrieves matching passages from the chat's document, generates a grounded answer, and returns the assistant message with page citations and snippets.
+
+The chat UI displays the returned citations as expandable source excerpts. It does not present unrelated document history or stream answers; neither behavior is part of the current API.
 
 ## Database (`supabase/schema.sql`)
 
