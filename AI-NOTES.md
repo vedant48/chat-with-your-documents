@@ -54,3 +54,9 @@
 - Introduced a single button component, a single card/field token set, a five-step type scale, an 8px spacing rhythm, and light/dark palettes behind `prefers-color-scheme` plus a `data-theme` override.
 - Corrected four defects the rebuild exposed, listed in the log row above. The dark-on-dark button was the same class of bug as the one reported: an unlayered base rule winning over a utility.
 - Verified in a real browser against the deployed build: sign-in, sidebar groups, a live question answered with a citation, the source row opened, mobile at 390px, and dark mode.
+
+### Step 7 — Conversations on Replaced Documents
+- **Reported:** opening a conversation showed "Document not found." with the document pill stuck on its placeholder.
+- **Cause:** `POST /api/chats` only accepts a document whose `superseded_at` is null, but `GET /api/chats` listed every chat. A conversation on a replaced version therefore appeared in the sidebar and then failed on open. Reproduced against the deployed API: the version-1 document id answers `404 {"error":"Document not found."}`, the version-2 id answers `200`. Nothing was wrong with the static export or the id parsing.
+- **Fix:** the list now joins the document and keeps only current ones, so the sidebar cannot advertise a dead link; opening a replaced document answers `409` with the superseded and current version numbers, and the page shows "This document was replaced by a newer version" with a button to the current version instead of a raw API error.
+- **Checked on a 390x844 viewport against the live build:** the current version opens and answers with a citation, a question sent from the phone composer comes back grounded, and the replaced version shows the new state with no composer.

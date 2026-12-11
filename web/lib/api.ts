@@ -33,11 +33,13 @@ export function clearSession(): void {
 
 export class ApiError extends Error {
   status: number;
+  body: Record<string, unknown>;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, body: Record<string, unknown> = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -56,7 +58,11 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   const body = (await res.json().catch(() => ({}))) as { error?: string } & T;
   if (!res.ok) {
-    throw new ApiError(body.error || `Request failed with status ${res.status}`, res.status);
+    throw new ApiError(
+      body.error || `Request failed with status ${res.status}`,
+      res.status,
+      body as Record<string, unknown>,
+    );
   }
 
   return body;

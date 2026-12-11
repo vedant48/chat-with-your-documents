@@ -6,7 +6,7 @@ import { AppShell, useConversations } from '@/components/AppShell';
 import { ChatMessage, type ChatMessageData } from '@/components/ChatMessage';
 import { Composer } from '@/components/Composer';
 import { UploadDialog } from '@/components/UploadDialog';
-import { apiFetch, getSession, signOutIfUnauthorized, type DocumentItem } from '@/lib/ui';
+import { ApiError, apiFetch, getSession, signOutIfUnauthorized, type DocumentItem } from '@/lib/ui';
 
 interface ChatInitResponse {
   chat: { id: string; title: string | null };
@@ -35,6 +35,7 @@ function ConversationView() {
   const [dialog, setDialog] = useState<'add' | 'switch' | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [loadingDocuments, setLoadingDocuments] = useState(false);
+  const [replaced, setReplaced] = useState<{ currentDocumentId: string | null; currentVersion: number | null; supersededVersion: number | null } | null>(null);
 
   // The document id is the last path segment, so this works under the
   // /documents/:id rewrite in dev and as a static export on Amplify.
@@ -70,6 +71,15 @@ function ConversationView() {
       } catch (err) {
         if (!active) return;
         if (signOutIfUnauthorized(err, router)) return;
+        if (err instanceof ApiError && err.status === 409) {
+          const body = err.body as { currentDocumentId?: string | null; currentVersion?: number | null; supersededVersion?: number | null };
+          setReplaced({
+            currentDocumentId: body.currentDocumentId ?? null,
+            currentVersion: body.currentVersion ?? null,
+            supersededVersion: body.supersededVersion ?? null,
+          });
+          return;
+        }
         setError(err instanceof Error ? err.message : 'Failed to open this conversation.');
       } finally {
         if (active) setLoading(false);
@@ -133,6 +143,7 @@ function ConversationView() {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[720px] px-4 sm:px-6">
+          {!replaced && (
           <div className="sticky top-0 z-10 -mx-4 border-b border-line bg-canvas/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
             <div className="flex items-center gap-2 rounded-pill border border-line bg-surface px-3 py-1.5">
               <span className="flex size-4 items-center justify-center text-ink-2" aria-hidden="true">
@@ -151,9 +162,41 @@ function ConversationView() {
               </button>
             </div>
           </div>
+          )}
 
           {loading ? (
             <p className="mt-10 text-body text-ink-2">Opening your document…</p>
+          ) : replaced ? (
+            <div className="py-16">
+              <h1 className="text-title font-semibold text-ink">
+                This document was replaced by a newer version
+              </h1>
+              <p className="mt-2 text-body text-ink-2">
+                {replaced.supersededVersion
+                  ? `Version ${replaced.supersededVersion} is no longer the current copy`
+                  : 'This copy is no longer current'}
+                {replaced.currentVersion ? `, and version ${replaced.currentVersion} is now in use.` : '.'}
+                {' '}Its conversation is kept, but answers come from the current version.
+              </p>
+              <div className="mt-5 flex flex-wrap gap-2">
+                {replaced.currentDocumentId && (
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/documents/${replaced.currentDocumentId}`)}
+                    className="rounded-field bg-ink px-4 py-2 text-meta font-medium text-canvas transition-colors duration-150 hover:bg-ink/85"
+                  >
+                    Open the current version
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => router.push('/')}
+                  className="rounded-field border border-line-strong bg-surface px-4 py-2 text-meta font-medium text-ink transition-colors duration-150 hover:bg-surface-2"
+                >
+                  Back to documents
+                </button>
+              </div>
+            </div>
           ) : !ready && error ? (
             <div className="mt-10">
               <p className="text-body text-ink">{error}</p>
@@ -200,6 +243,7 @@ function ConversationView() {
         </div>
       </div>
 
+      {!replaced && (
       <Composer
         value={question}
         onChange={(value) => {
@@ -214,6 +258,7 @@ function ConversationView() {
         onSwitchDocument={() => void openDialog('switch')}
         error={ready && error ? error : undefined}
       />
+      )}
 
       <UploadDialog
         open={dialog !== null}

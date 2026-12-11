@@ -105,8 +105,8 @@ Dark mode follows `prefers-color-scheme`; `data-theme="dark"` or `data-theme="li
 
 The Express API owns chat persistence and retrieval:
 
-1. `POST /api/chats` accepts a `documentId` and returns the existing chat for that document or creates one.
-2. `GET /api/chats` lists the user's conversations with the document title, message count and last activity. Only chats with at least one message are returned, so the sidebar shows real conversations.
+1. `POST /api/chats` accepts a `documentId` and returns the existing chat for that document or creates one. A document that a newer upload replaced answers `409` with `code: document_superseded`, the superseded version and the id of the current one, so the UI can offer the current version instead of a dead end.
+2. `GET /api/chats` lists the user's conversations with the document title, message count and last activity. Only chats with at least one message, on a document that is still current, are returned, so the sidebar never links to a conversation that cannot be opened.
 3. `DELETE /api/chats/:id` deletes one conversation and its messages. The document stays.
 4. `GET /api/chats/:id/messages` returns its ordered message history.
 5. `POST /api/chats/:id/messages` accepts a question, retrieves matching passages from the chat's document, generates a grounded answer, and returns the assistant message with page citations and snippets.

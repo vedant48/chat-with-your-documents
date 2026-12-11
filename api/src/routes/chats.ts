@@ -85,6 +85,37 @@ chatsRouter.post('/', async (req: Request, res: Response) => {
     return;
   }
   if (!doc) {
+    // The id may point at a version that a newer upload replaced. Say so, with
+    // the version that is current, instead of a bare "not found".
+    const { data: superseded } = await supabase
+      .from('documents')
+      .select('id, title, version, superseded_at')
+      .eq('id', documentId)
+      .eq('user_id', userId)
+      .not('superseded_at', 'is', null)
+      .maybeSingle();
+
+    if (superseded) {
+      const { data: current } = await supabase
+        .from('documents')
+        .select('id, version')
+        .eq('user_id', userId)
+        .eq('title', superseded.title)
+        .is('superseded_at', null)
+        .order('version', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      res.status(409).json({
+        error: 'This document was replaced by a newer version.',
+        code: 'document_superseded',
+        supersededVersion: superseded.version,
+        currentDocumentId: current?.id ?? null,
+        currentVersion: current?.version ?? null,
+      });
+      return;
+    }
+
     res.status(404).json({ error: 'Document not found.' });
     return;
   }
@@ -369,8 +400,9 @@ chatsRouter.get('/', async (req: Request, res: Response) => {
 
   const { data: chats, error: chatError } = await supabase
     .from('chats')
-    .select('id, document_id, title, created_at, documents(title)')
+    .select('id, document_id, title, created_at, documents!inner(title, superseded_at)')
     .eq('user_id', userId)
+    .is('documents.superseded_at', null)
     .order('created_at', { ascending: false })
     .limit(200);
 
