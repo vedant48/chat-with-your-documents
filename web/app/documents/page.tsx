@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { ChatMessage, type ChatMessageData } from '@/components/ChatMessage';
 import { NavBar } from '@/components/NavBar';
 import { apiFetch, getSession } from '@/lib/api';
@@ -28,10 +28,16 @@ const directionContract =
   '<!-- THESIS: Make each document question legible beside the evidence that answers it; refuse a fake conversation-history rail the API cannot support. OWN-WORLD: Quiet ink, cool paper, precise native system type, and one restrained blue signal unify every control and source. STORY: See which PDF is in scope, ask a question, then inspect the cited passage. FIRST VIEWPORT: A slim shared top bar frames a centered document header, open thread, and persistent composer at the bottom. FORM: The user-pinned familiar AI-chat pattern takes precedence over seed 890c94b2; a single vertical thread and document context keep the flow honest on desktop and mobile. -->';
 
 function DocumentChatInner() {
-  const params = useParams<{ id: string }>();
   const router = useRouter();
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const documentId = params.id;
+  const [documentId, setDocumentId] = useState('');
+
+  // The document id is the last path segment, so the page works both under the
+  // /documents/:id rewrite in dev and as a static export on Amplify Hosting.
+  useEffect(() => {
+    const segments = window.location.pathname.split('/').filter(Boolean);
+    setDocumentId(segments[segments.length - 1] ?? '');
+  }, []);
 
   const [chatId, setChatId] = useState<string | null>(null);
   const [title, setTitle] = useState('New chat');
@@ -51,6 +57,7 @@ function DocumentChatInner() {
   }, [question]);
 
   useEffect(() => {
+    if (!documentId) return;
     const session = getSession();
     if (!session) {
       router.replace('/login');

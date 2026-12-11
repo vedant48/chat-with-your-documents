@@ -93,6 +93,36 @@ Start the API (`cd api && npm run dev`), then run:
 GEMINI_API_KEY="your-gemini-key" bash scripts/verify.sh
 ```
 
+## Deployment
+
+Both apps run on AWS, in the account's Free plan, region `ap-south-1`.
+
+- **Web:** https://main.d2kti8af7yndnl.amplifyapp.com - AWS Amplify Hosting, a static export of `web/` deployed to branch `main`.
+- **API:** https://4ti9w0e9bh.execute-api.ap-south-1.amazonaws.com/prod - the Express app on AWS Lambda (`cwyd-api`, `nodejs22.x`) behind an API Gateway REST API (`cwyd-api-gw`, stage `prod`).
+
+Layout:
+
+- `api/src/app.ts` builds the Express app, `api/src/index.ts` serves it locally, and `api/src/lambda.ts` wraps the same app with `serverless-http` for Lambda.
+- The Lambda bundle is built with esbuild from `api/src/lambda.ts`. The package also ships `pdf-parse` and `node-ensure` un-bundled, because `pdf-parse`'s pdf.js build loads files by path at runtime. PDFs are parsed in memory, so nothing depends on a writable disk.
+- Lambda environment variables: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `KEY_ENCRYPTION_SECRET`.
+- The API Gateway route is a `/{proxy+}` proxy with `multipart/form-data` set as a binary media type, so PDF uploads reach the API untouched.
+
+Building the web bundle for hosting:
+
+```bash
+cd web
+STATIC_EXPORT=1 NEXT_PUBLIC_API_URL=<api-url> npm run build:static
+```
+
+Upload `web/out` to the Amplify branch. The hosting rule rewrites `/documents/<id>` to the `/documents/` page, which reads the id from the URL path.
+
+Limits that come from the hosting layer:
+
+- API Gateway caps a request at **10 MB**, so a PDF over roughly 10 MB is rejected before it reaches the API even though the API allows 25 MB. Larger uploads need a direct-to-Supabase-storage path.
+- The gateway's integration timeout is **29 seconds**, so a very large PDF can time out while its chunks are being embedded.
+
+Each user brings their own model provider key: after signing up, a user opens `/settings`, picks Gemini or OpenAI and saves their key. The API stores it encrypted with `KEY_ENCRYPTION_SECRET`, and questions cannot be answered until that key exists.
+
 ## Build Log
 
 See [AI-NOTES.md](AI-NOTES.md) for the step-by-step log from Prompt 1 through the current state.
