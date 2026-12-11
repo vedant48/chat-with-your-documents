@@ -9,6 +9,8 @@
 | **Prompt 3:** Write `supabase/schema.sql` (`vector` extension, 5 tables, cascades, `superseded_at` filter, `user_id` scoping, indexes + `ivfflat`, `match_chunks`) and apply it to Supabase. | Created `supabase/schema.sql` and applied migration `init_document_chat_schema` initially to `walnut-interview` (`txrzzndjhmicajavtvwi`). | User requested a dedicated new Supabase project; also `messages` omitted `user_id` in the prompt's column list and `ivfflat` was created on an empty table. | Created new project `chat-with-your-documents` (`wllsfuxdrfjalqjctmmh`), applied `init_document_chat_schema`, added `user_id uuid not null` to `messages`, and noted `REINDEX` after initial inserts. |
 | **Prompt 4:** Redesign the document chat UI around familiar AI-chat usability with an original Apple-inspired restraint, preserve API behavior, and document the implementation. | Reworked the library and document chat screens, improved source/citation presentation, and retained the document-scoped Express chat contract. | The API exposes one chat per document and returns completed answers with citations; it does not expose a conversation list or streaming response. | Kept the UI honest to that contract, added responsive/keyboard/accessibility states, and documented the screen flow and API sequence in the READMEs. |
 
+| **Prompt 5:** Rebuild the UI as a ChatGPT-style layout in Apple's visual language (sidebar with grouped conversations, 720px conversation column, collapsible source rows, pinned composer, mobile slide-over), fix the dark-on-dark "Test saved model" button, and deploy it. | Produced `AppShell`, `Sidebar`, `ChatMessage`, `SourceList`, `Composer`, `UploadDialog`, `Button`, a token-based `globals.css`, and two read-only chat endpoints the sidebar needs. | Four things came back wrong and were caught by testing rather than by reading: the base `button { color: inherit }` rule sat outside a layer and beat every utility (the filled button rendered black on black, the exact bug I was asked to fix); the source row silently vanished whenever the model wrote `[1, 2]` because the citation regex only matched single numbers; expanding a source panel grew the thread under the composer without scrolling it into view; and the composer placeholder wrapped to two lines at 390px. | Moved base element styles into `@layer base`, taught `extractCitations` to split grouped brackets, added `scrollIntoView({ block: 'nearest' })` on open, shortened the placeholder, and made the document pill a sticky band with its own hairline. |
+
 ---
 
 ## Step-by-Step Build Documentation
@@ -40,3 +42,15 @@
 - Updated the shared navigation and account label, using the platform system font stack and a restrained blue/neutral visual system.
 - Updated the root and web READMEs with screen behavior, environment setup, and the chat API sequence. `DESIGN.md` and `.impeccable/design.json` capture the implemented visual system; product and surface design records distinguish repository-inferred behavior from the user-requested visual direction.
 - **Checks:** `npm --prefix web run lint` and `npm --prefix web run build`.
+
+### Step 5 — AWS Deployment
+- **API:** Express wrapped with `serverless-http` (`api/src/lambda.ts`), bundled by esbuild, deployed to Lambda behind an API Gateway REST proxy in `ap-south-1`. `pdf-parse` and `node-ensure` ship un-bundled because the pdf.js build resolves files by path at runtime; parsing happens in memory, so Lambda's read-only disk is not a problem.
+- **Web:** static export of `web/` uploaded to Amplify Hosting, with one rewrite so `/documents/<id>` serves the document page.
+- **Docs:** the README gained a Deployment section covering the URLs, the layout, the 10 MB request cap and the 29s gateway timeout.
+
+### Step 6 — Chat-Style Interface Rebuild
+- Replaced the top navigation with a persistent conversation sidebar, moved the library into an empty-state-first page, and rebuilt the conversation screen around a 720px column with a pinned composer.
+- Added `GET /api/chats` and `DELETE /api/chats/:id`. The sidebar cannot be honest without them: a conversation list and conversation deletion had no endpoint, and deleting a document to remove a conversation would have taken the PDF with it. No existing endpoint changed shape.
+- Introduced a single button component, a single card/field token set, a five-step type scale, an 8px spacing rhythm, and light/dark palettes behind `prefers-color-scheme` plus a `data-theme` override.
+- Corrected four defects the rebuild exposed, listed in the log row above. The dark-on-dark button was the same class of bug as the one reported: an unlayered base rule winning over a utility.
+- Verified in a real browser against the deployed build: sign-in, sidebar groups, a live question answered with a citation, the source row opened, mobile at 390px, and dark mode.

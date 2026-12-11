@@ -1,10 +1,5 @@
 import ReactMarkdown from 'react-markdown';
-
-export interface Citation {
-  chunkId: string;
-  page: number | null;
-  snippet: string;
-}
+import { SourceList, type Citation } from '@/components/SourceList';
 
 export interface ChatMessageData {
   id: string;
@@ -15,89 +10,40 @@ export interface ChatMessageData {
 
 const NOT_FOUND_TEXT = 'I could not find this in the document';
 
+/** User turns sit in a soft bubble on the right; answers are plain text on the left. */
 export function ChatMessage({ message }: { message: ChatMessageData }) {
-  const isUser = message.role === 'user';
-  const isNotFound = !isUser && message.content === NOT_FOUND_TEXT;
-  const citations = message.citations ?? [];
-
-  if (isUser) {
+  if (message.role === 'user') {
     return (
-      <article className="message message-user">
-        <p>{message.content}</p>
+      <article className="flex justify-end">
+        <div className="max-w-[85%] rounded-card bg-surface-2 px-4 py-2.5 text-body text-ink">
+          {message.content}
+        </div>
       </article>
     );
   }
 
+  const notFound = message.content === NOT_FOUND_TEXT;
+
   return (
-    <article className="message message-assistant">
-      <div className="assistant-avatar" aria-hidden="true">
-        <svg viewBox="0 0 20 20" fill="none">
-          <path d="M10 2.5v4M10 13.5v4M2.5 10h4m7 0h4M4.7 4.7l2.8 2.8m5 5 2.8 2.8m0-10.6-2.8 2.8m-5 5-2.8 2.8" />
+    <article className="flex gap-3">
+      <span
+        aria-hidden="true"
+        className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-fill text-ink-2"
+      >
+        <svg viewBox="0 0 20 20" fill="none" className="size-4 stroke-current">
+          <path d="M10 3v3.5M10 13.5V17M3 10h3.5M13.5 10H17M5 5l2.5 2.5M12.5 12.5 15 15M15 5l-2.5 2.5M7.5 12.5 5 15" strokeWidth="1.3" />
         </svg>
-      </div>
-      <div className="assistant-message-body">
-        <div className="assistant-byline">
-          <span translate="no">DocChat</span>
-          <span className="byline-separator" aria-hidden="true">·</span>
-          <span>Grounded answer</span>
-        </div>
-        <div className={`assistant-copy${isNotFound ? ' answer-not-found' : ''}`}>
-          <ReactMarkdown
-            components={{
-              p: ({ children }) => <p>{children}</p>,
-              strong: ({ children }) => <strong>{children}</strong>,
-              ul: ({ children }) => <ul>{children}</ul>,
-              ol: ({ children }) => <ol>{children}</ol>,
-              li: ({ children }) => <li>{children}</li>,
-              blockquote: ({ children }) => <blockquote>{children}</blockquote>,
-              code: ({ className, children }) =>
-                className ? (
-                  <code className="code-block">{children}</code>
-                ) : (
-                  <code className="inline-code">{children}</code>
-                ),
-              pre: ({ children }) => <pre>{children}</pre>,
-            }}
-          >
-            {message.content}
-          </ReactMarkdown>
-          {isNotFound && (
-            <p className="not-found-note">
-              No matching passages exceeded the relevance threshold.
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="answer-copy text-body text-ink">
+          <ReactMarkdown>{message.content}</ReactMarkdown>
+          {notFound && (
+            <p className="mt-2 text-meta text-ink-2">
+              No matching passages passed the relevance threshold for this question.
             </p>
           )}
         </div>
-
-        {citations.length > 0 && (
-          <details className="citation-details">
-            <summary>
-              <span className="citation-summary-icon" aria-hidden="true">
-                <svg viewBox="0 0 16 16" fill="none">
-                  <path d="M4.75 2.5h4.5l3 3v7.25h-7.5a1 1 0 0 1-1-1v-8.25a1 1 0 0 1 1-1Z" />
-                  <path d="M9 2.75v3h3M6 8.5h4.5M6 10.75h3" />
-                </svg>
-              </span>
-              <span>{citations.length} {citations.length === 1 ? 'source' : 'sources'}</span>
-              <span className="citation-summary-pages">
-                {citations.map((citation) => `p. ${citation.page ?? '?'}`).join(' · ')}
-              </span>
-              <svg className="citation-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="m4 6 4 4 4-4" />
-              </svg>
-            </summary>
-            <div className="citation-list">
-              {citations.map((citation, index) => (
-                <figure className="citation" key={`${citation.chunkId}-${index}`}>
-                  <figcaption>
-                    <span>Source {index + 1}</span>
-                    <span className="citation-page">Page {citation.page ?? 'not specified'}</span>
-                  </figcaption>
-                  <blockquote>{citation.snippet}</blockquote>
-                </figure>
-              ))}
-            </div>
-          </details>
-        )}
+        <SourceList citations={message.citations ?? []} />
       </div>
     </article>
   );

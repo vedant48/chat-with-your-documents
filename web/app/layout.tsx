@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DocChat — Your document library",
-  description: "Upload PDFs and ask grounded questions with citations.",
+  title: "DocChat",
+  description: "Ask questions about your PDFs and follow every answer back to its source.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

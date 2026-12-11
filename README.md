@@ -48,23 +48,70 @@ The Next.js app runs on `http://localhost:3000`.
 
 ### Using the web app
 
-- **Documents (`/`):** upload a PDF with a title, then open it from your library. The library shows each document's version and ingested passage count.
-- **Document chat (`/documents/:id`):** ask questions about one selected PDF. The conversation keeps that source visible, and each answer can expand its cited page snippets. Press `Enter` to ask or `Shift+Enter` for a new line.
-- **Model settings (`/settings`):** choose Gemini or OpenAI, configure a model, and save the provider key through the API. Keys remain server-side.
+- **Sidebar:** every conversation, newest activity first, grouped Today / Yesterday / Earlier. The first line is the conversation title (the first question), the second is the document it belongs to. Hovering a row reveals delete, which asks for confirmation inline. The account chip and sign-out sit at the bottom.
+- **Documents (`/`):** the library. With no documents the main area is a centred empty state with one primary "Add document" action; otherwise documents are listed as cards with version, passage count and date.
+- **Conversation (`/documents/:id`):** the document sits in a pill at the top of the column, the thread is capped at 720px, user turns are right-aligned bubbles, answers are plain text with a collapsible source row underneath ("n sources", a page chip per passage, the passage text on click). The composer is pinned to the bottom, grows with the text, and holds the add/switch document menu and the send button. `Enter` sends, `Shift+Enter` adds a line.
+- **Model settings (`/settings`):** choose Gemini or OpenAI, configure a model, test it, and save the key through the API. Keys stay server-side.
 
-The visual system and reusable interface guidance are documented in [DESIGN.md](DESIGN.md).
+The web app uses `NEXT_PUBLIC_API_URL` when set; otherwise it calls `http://localhost:4000`. It never talks to Supabase from browser code.
 
-The web app uses `NEXT_PUBLIC_API_URL` when set; otherwise, it calls `http://localhost:4000`. It does not connect to Supabase from browser code.
+### UI structure
+
+```text
+web/
+├── app/
+│   ├── layout.tsx           # html shell + metadata
+│   ├── globals.css          # design tokens, base layer, answer typography
+│   ├── page.tsx             # library / empty state
+│   ├── documents/page.tsx   # conversation (reads the id from the URL path)
+│   ├── settings/page.tsx    # provider + key
+│   └── login/page.tsx       # sign in / sign up
+├── components/
+│   ├── AppShell.tsx         # sidebar + main column, owns the conversation list
+│   ├── Sidebar.tsx          # grouped conversations, delete confirm, account
+│   ├── ChatMessage.tsx      # user bubble / plain answer
+│   ├── SourceList.tsx       # collapsible source row with page chips
+│   ├── Composer.tsx         # growing textarea, add/switch menu, send
+│   ├── UploadDialog.tsx     # "Add document" and "Switch document"
+│   └── Button.tsx           # the only button: primary / secondary / ghost / danger
+└── lib/
+    ├── api.ts               # session storage, apiFetch, ApiError
+    └── ui.ts                # card/field/label class tokens, conversation helpers
+```
+
+### Design tokens
+
+All of it lives in `web/app/globals.css` as CSS variables, exposed to Tailwind through `@theme inline`, so utilities follow the theme and light/dark stay in step.
+
+| token | light | dark | used for |
+| --- | --- | --- | --- |
+| `--canvas` | `#ffffff` | `#0b0b0c` | page background |
+| `--sidebar` | `rgba(246,246,248,.86)` | `rgba(28,28,30,.86)` | translucent sidebar over a blur |
+| `--surface` | `#ffffff` | `#1c1c1e` | cards, composer, dialogs |
+| `--surface-2` | `#f5f5f7` | `#232326` | user bubbles, subtle fills |
+| `--ink` / `--ink-2` | `#1d1d1f` / `#5f6368` | `#f5f5f7` / `#a1a1a6` | primary and secondary text |
+| `--line` / `--line-strong` | 9% / 16% black | 10% / 18% white | hairlines and borders |
+| `--fill` / `--fill-strong` | 10% / 18% grey | 24% / 36% grey | hover and pressed states |
+| `--accent` | `#0b63ce` | `#4a9eff` | send button and active states only |
+| `--danger` / `--success` | `#b3261e` / `#1f6b45` | `#ff6b60` / `#5ed49a` | destructive and confirmation text |
+
+Type scale: `text-meta` 14/20, `text-body` 15/23, `text-subhead` 17/24, `text-title` 20/28, `text-display` 28/34. Radii: `--radius-field` 12px, `--radius-card` 16px, `--radius-pill` 999px. Spacing follows an 8px rhythm (8 inside a row, 16 inside a card, 24 between sections). Transitions are 150ms.
+
+Contrast, measured: primary button 16.8:1 light and 18:1 dark, secondary and ghost 16.8:1 / 15.6:1, accent on canvas 5.7:1 light and 7.1:1 dark, danger 6.5:1 / 7.0:1. The accent is used only for the send button and active states, never for body text.
+
+Dark mode follows `prefers-color-scheme`; `data-theme="dark"` or `data-theme="light"` on `<html>` forces one, which is how the dark screenshots were taken.
 
 ### Chat API flow
 
 The Express API owns chat persistence and retrieval:
 
 1. `POST /api/chats` accepts a `documentId` and returns the existing chat for that document or creates one.
-2. `GET /api/chats/:id/messages` returns its ordered message history.
-3. `POST /api/chats/:id/messages` accepts a question, retrieves matching passages from the chat's document, generates a grounded answer, and returns the assistant message with page citations and snippets.
+2. `GET /api/chats` lists the user's conversations with the document title, message count and last activity. Only chats with at least one message are returned, so the sidebar shows real conversations.
+3. `DELETE /api/chats/:id` deletes one conversation and its messages. The document stays.
+4. `GET /api/chats/:id/messages` returns its ordered message history.
+5. `POST /api/chats/:id/messages` accepts a question, retrieves matching passages from the chat's document, generates a grounded answer, and returns the assistant message with page citations and snippets.
 
-The chat UI displays the returned citations as expandable source excerpts. It does not present unrelated document history or stream answers; neither behavior is part of the current API.
+Citations are read from the bracketed numbers the answer uses, including grouped forms such as `[1, 2]`. The chat UI shows them as an expandable source row. Answers are returned complete; there is no token streaming.
 
 ## Database (`supabase/schema.sql`)
 

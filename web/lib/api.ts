@@ -31,6 +31,16 @@ export function clearSession(): void {
   window.localStorage.removeItem(SESSION_KEY);
 }
 
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const session = getSession();
   const headers = new Headers(init.headers);
@@ -46,7 +56,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   const body = (await res.json().catch(() => ({}))) as { error?: string } & T;
   if (!res.ok) {
-    throw new Error(body.error || `Request failed with status ${res.status}`);
+    throw new ApiError(body.error || `Request failed with status ${res.status}`, res.status);
   }
 
   return body;

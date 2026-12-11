@@ -30,12 +30,23 @@ const SYSTEM_PROMPT = [
   'Reference the chunk numbers you used in square brackets like [1], [2].',
 ].join(' ');
 
+/**
+ * Pulls the context block numbers an answer cites. Models write these as [1],
+ * [2], or a grouped "[1, 2]", so every number inside a bracket pair counts.
+ */
 function extractCitations(answerText: string, chunks: MatchedChunk[]): Citation[] {
   const seen = new Set<number>();
   const citations: Citation[] = [];
 
-  for (const match of answerText.matchAll(/\[(\d+)\]/g)) {
-    const idx = Number(match[1]);
+  const cited: number[] = [];
+  for (const match of answerText.matchAll(/\[([\d\s,]+)\]/g)) {
+    for (const part of match[1].split(',')) {
+      const value = Number(part.trim());
+      if (Number.isInteger(value)) cited.push(value);
+    }
+  }
+
+  for (const idx of cited) {
     if (idx >= 1 && idx <= chunks.length && !seen.has(idx)) {
       seen.add(idx);
       const chunk = chunks[idx - 1];
@@ -333,4 +344,135 @@ chatsRouter.post('/:id/messages', async (req: Request, res: Response) => {
   }
 
   res.status(201).json({ message: savedPair[1], chatTitle });
+});
+
+interface ConversationSummary {
+  id: string;
+  documentId: string;
+  documentTitle: string;
+  title: string | null;
+  createdAt: string;
+  lastMessageAt: string;
+  messageCount: number;
+}
+
+/**
+ * Lists the user's conversations, newest activity first. A conversation is a
+ * chat with at least one message, so the empty chats created by POST /api/chats
+ * never show up here.
+ */
+chatsRouter.get('/', async (req: Request, res: Response) => {
+  const userId = await resolveUserId(req, res);
+  if (!userId) return;
+
+  const supabase = getSupabaseClient();
+
+  const { data: chats, error: chatError } = await supabase
+    .from('chats')
+    .select('id, document_id, title, created_at, documents(title)')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(200);
+
+  if (chatError) {
+    res.status(500).json({ error: chatError.message });
+    return;
+  }
+
+  const { data: messages, error: messageError } = await supabase
+    .from('messages')
+    .select('chat_id, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(5000);
+
+  if (messageError) {
+    res.status(500).json({ error: messageError.message });
+    return;
+  }
+
+  const activity = new Map<string, { lastMessageAt: string; messageCount: number }>();
+  for (const message of messages ?? []) {
+    const current = activity.get(message.chat_id);
+    if (current) {
+      current.messageCount += 1;
+    } else {
+      activity.set(message.chat_id, { lastMessageAt: message.created_at, messageCount: 1 });
+    }
+  }
+
+  const conversations: ConversationSummary[] = [];
+  for (const chat of chats ?? []) {
+    const stats = activity.get(chat.id);
+    if (!stats) continue;
+
+    const related = (chat as { documents?: { title?: string } | { title?: string }[] | null })
+      .documents;
+    const documentTitle = Array.isArray(related)
+      ? related[0]?.title
+      : related?.title;
+
+    conversations.push({
+      id: chat.id,
+      documentId: chat.document_id,
+      documentTitle: documentTitle ?? 'Document',
+      title: chat.title,
+      createdAt: chat.created_at,
+      lastMessageAt: stats.lastMessageAt,
+      messageCount: stats.messageCount,
+    });
+  }
+
+  conversations.sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
+
+  res.json({ conversations });
+});
+
+/** Deletes one conversation and its messages. The document itself is kept. */
+chatsRouter.delete('/:id', async (req: Request, res: Response) => {
+  const userId = await resolveUserId(req, res);
+  if (!userId) return;
+
+  const supabase = getSupabaseClient();
+  const chatId = req.params.id;
+
+  const { data: chat, error: chatError } = await supabase
+    .from('chats')
+    .select('id')
+    .eq('id', chatId)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (chatError) {
+    res.status(500).json({ error: chatError.message });
+    return;
+  }
+  if (!chat) {
+    res.status(404).json({ error: 'Chat not found.' });
+    return;
+  }
+
+  const { error: messageError } = await supabase
+    .from('messages')
+    .delete()
+    .eq('chat_id', chatId)
+    .eq('user_id', userId);
+
+  if (messageError) {
+    res.status(500).json({ error: messageError.message });
+    return;
+  }
+
+  const { error: deleteError } = await supabase
+    .from('chats')
+    .delete()
+    .eq('id', chatId)
+    .eq('user_id', userId);
+
+  if (deleteError) {
+    res.status(500).json({ error: deleteError.message });
+    return;
+  }
+
+  res.json({ deleted: true, chatId });
 });

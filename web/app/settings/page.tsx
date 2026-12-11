@@ -2,8 +2,9 @@
 
 import { type FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { NavBar } from '@/components/NavBar';
-import { apiFetch, getSession } from '@/lib/api';
+import { AppShell } from '@/components/AppShell';
+import { Button } from '@/components/Button';
+import { apiFetch, card, field, getSession, hint, label, signOutIfUnauthorized } from '@/lib/ui';
 
 const DEFAULT_MODELS: Record<'gemini' | 'openai', string> = {
   gemini: 'gemini-3.5-flash-lite',
@@ -17,7 +18,7 @@ interface ApiKeyStatus {
   last4?: string;
 }
 
-export default function SettingsPage() {
+function SettingsContent() {
   const router = useRouter();
   const [provider, setProvider] = useState<'gemini' | 'openai'>('gemini');
   const [model, setModel] = useState(DEFAULT_MODELS.gemini);
@@ -31,8 +32,7 @@ export default function SettingsPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const session = getSession();
-    if (!session) {
+    if (!getSession()) {
       router.replace('/login');
       return;
     }
@@ -46,13 +46,13 @@ export default function SettingsPage() {
         }
         setEditing(!status.configured);
       } catch (err) {
+        if (signOutIfUnauthorized(err, router)) return;
         setError(err instanceof Error ? err.message : 'Failed to load settings.');
         setEditing(true);
       } finally {
         setLoading(false);
       }
     }
-
     void loadKey();
   }, [router]);
 
@@ -67,7 +67,6 @@ export default function SettingsPage() {
     setError('');
     setTestSuccess('');
     setTesting(true);
-
     try {
       const targetProvider = useSavedKey && saved?.provider ? saved.provider : provider;
       const targetModel = useSavedKey && saved?.model ? saved.model : model;
@@ -80,7 +79,7 @@ export default function SettingsPage() {
           apiKey: useSavedKey ? undefined : apiKey,
         }),
       });
-      setTestSuccess(`Model "${result.model}" is working.`);
+      setTestSuccess(`Model "${result.model}" answered correctly.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Model test failed.');
     } finally {
@@ -88,12 +87,11 @@ export default function SettingsPage() {
     }
   }
 
-  async function handleSave(e: FormEvent) {
-    e.preventDefault();
+  async function handleSave(event: FormEvent) {
+    event.preventDefault();
     setError('');
     setTestSuccess('');
     setSaving(true);
-
     try {
       const result = await apiFetch<ApiKeyStatus>('/api/settings/api-key', {
         method: 'PUT',
@@ -111,169 +109,157 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50">
-      <NavBar />
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto w-full max-w-[720px] px-4 py-6 sm:px-6 sm:py-10">
+        <h1 className="text-display font-semibold text-ink">Settings</h1>
+        <p className="mt-1 text-body text-ink-2">
+          Choose the model provider, check that your key works, and keep it encrypted on the server.
+        </p>
 
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-xl px-4 py-8">
-        <div className="rounded-xl border border-zinc-200 bg-white p-6">
-          <h1 className="text-lg font-semibold text-zinc-900">Model Provider Settings</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Configure your provider and model, test that your account supports it, and save your key securely on the server.
-          </p>
+        {error && (
+          <div role="alert" className="mt-6 rounded-field border border-danger/30 bg-danger-soft px-3 py-2 text-meta text-danger">
+            {error}
+          </div>
+        )}
+        {testSuccess && (
+          <div role="status" className="mt-6 rounded-field bg-success-soft px-3 py-2 text-meta text-success">
+            {testSuccess}
+          </div>
+        )}
 
-          {error && (
-            <div role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </div>
-          )}
-
-          {testSuccess && (
-            <div role="status" className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-              {testSuccess}
-            </div>
-          )}
-
+        <section className={card + ' mt-6 p-4'}>
           {loading ? (
-            <p role="status" className="mt-6 text-sm text-zinc-500">Loading settings…</p>
+            <p className={hint}>Loading settings…</p>
           ) : saved?.configured && !editing ? (
-            <div className="mt-6 space-y-4">
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm">
-                <p className="text-zinc-600">
-                  Provider:{' '}
-                  <span className="font-semibold capitalize text-zinc-900">
-                    {saved.provider}
-                  </span>
-                </p>
-                <p className="mt-1 text-zinc-600">
-                  Model:{' '}
-                  <span className="font-mono text-zinc-900">{saved.model}</span>
-                </p>
-                <p className="mt-1 text-zinc-600">
-                  Saved key:{' '}
-                  <span className="font-mono text-zinc-900">••••••••{saved.last4}</span>
-                </p>
-              </div>
-
+            <div className="flex flex-col gap-4">
+              <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div>
+                  <dt className={hint}>Provider</dt>
+                  <dd className="text-body capitalize text-ink">{saved.provider}</dd>
+                </div>
+                <div>
+                  <dt className={hint}>Model</dt>
+                  <dd className="text-body text-ink">{saved.model}</dd>
+                </div>
+                <div>
+                  <dt className={hint}>Key</dt>
+                  <dd className="text-body text-ink">••••••••{saved.last4}</dd>
+                </div>
+              </dl>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={testing}
-                  onClick={() => void handleTest(true)}
-                  className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
-                >
+                <Button variant="primary" disabled={testing} onClick={() => void handleTest(true)}>
                   {testing ? 'Testing…' : 'Test saved model'}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
                   onClick={() => {
                     setEditing(true);
                     setTestSuccess('');
                     setError('');
                   }}
-                  className="rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50"
                 >
-                  Replace key / change model
-                </button>
+                  Replace key
+                </Button>
               </div>
             </div>
           ) : (
-            <form onSubmit={handleSave} className="mt-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-zinc-700" htmlFor="provider">
+            <form onSubmit={handleSave} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <label className={label} htmlFor="provider">
                   Provider
                 </label>
                 <select
                   id="provider"
-                  name="provider"
                   value={provider}
-                  onChange={(e) => handleProviderChange(e.target.value as 'gemini' | 'openai')}
-                  className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  onChange={(event) => handleProviderChange(event.target.value as 'gemini' | 'openai')}
+                  className={field}
                 >
                   <option value="gemini">Gemini</option>
                   <option value="openai">OpenAI</option>
                 </select>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-zinc-700" htmlFor="model">
+              <div className="flex flex-col gap-1.5">
+                <label className={label} htmlFor="model">
                   Model
                 </label>
                 <input
                   id="model"
-                  name="model"
-                  type="text"
+                  value={model}
+                  onChange={(event) => {
+                    setModel(event.target.value);
+                    setTestSuccess('');
+                  }}
                   required
                   autoComplete="off"
                   spellCheck={false}
-                  value={model}
-                  onChange={(e) => {
-                    setModel(e.target.value);
-                    setTestSuccess('');
-                  }}
-                  placeholder={`${DEFAULT_MODELS[provider]}…`}
-                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 font-mono text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  className={field}
                 />
-                <p className="mt-1 text-xs text-zinc-500">
-                  Default: {DEFAULT_MODELS[provider]} (e.g. gemini-3.5-flash-lite, gemini-2.5-pro, gpt-4o-mini, gpt-4o)
-                </p>
+                <p className={hint}>Default: {DEFAULT_MODELS[provider]}</p>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-zinc-700" htmlFor="apiKey">
-                  API Key
+              <div className="flex flex-col gap-1.5">
+                <label className={label} htmlFor="apiKey">
+                  API key
                 </label>
                 <input
                   id="apiKey"
-                  name="apiKey"
                   type="password"
+                  value={apiKey}
+                  onChange={(event) => {
+                    setApiKey(event.target.value);
+                    setTestSuccess('');
+                  }}
                   required
                   autoComplete="off"
                   spellCheck={false}
-                  value={apiKey}
-                  onChange={(e) => {
-                    setApiKey(e.target.value);
-                    setTestSuccess('');
-                  }}
-                  placeholder="Paste your API key…"
-                  className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                  placeholder="Paste your key"
+                  className={field}
                 />
+                <p className={hint}>Stored encrypted with your server-side encryption secret.</p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={testing || !apiKey.trim()}
-                  onClick={() => void handleTest(false)}
-                  className="rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
-                >
-                  {testing ? 'Testing…' : 'Test model'}
-                </button>
-                <button
+                <Button
+                  variant="primary"
                   type="submit"
                   disabled={saving}
-                  className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
                 >
                   {saving ? 'Saving…' : 'Save key'}
-                </button>
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={testing || !apiKey.trim()}
+                  onClick={() => void handleTest(false)}
+                >
+                  {testing ? 'Testing…' : 'Test key'}
+                </Button>
                 {saved?.configured && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
                     onClick={() => {
                       setEditing(false);
                       setApiKey('');
                       setTestSuccess('');
                       setError('');
                     }}
-                    className="rounded-md border border-zinc-300 px-4 py-2 text-sm text-zinc-700 hover:bg-zinc-50"
                   >
                     Cancel
-                  </button>
+                  </Button>
                 )}
               </div>
             </form>
           )}
-        </div>
-      </main>
+        </section>
+      </div>
     </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <AppShell>
+      <SettingsContent />
+    </AppShell>
   );
 }

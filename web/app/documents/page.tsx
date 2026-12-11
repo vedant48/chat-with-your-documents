@@ -1,18 +1,12 @@
 'use client';
 
-import Link from 'next/link';
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { AppShell, useConversations } from '@/components/AppShell';
 import { ChatMessage, type ChatMessageData } from '@/components/ChatMessage';
-import { NavBar } from '@/components/NavBar';
-import { apiFetch, getSession } from '@/lib/api';
+import { Composer } from '@/components/Composer';
+import { UploadDialog } from '@/components/UploadDialog';
+import { apiFetch, getSession, signOutIfUnauthorized, type DocumentItem } from '@/lib/ui';
 
 interface ChatInitResponse {
   chat: { id: string; title: string | null };
@@ -24,303 +18,233 @@ interface MessagesResponse {
   messages: ChatMessageData[];
 }
 
-const directionContract =
-  '<!-- THESIS: Make each document question legible beside the evidence that answers it; refuse a fake conversation-history rail the API cannot support. OWN-WORLD: Quiet ink, cool paper, precise native system type, and one restrained blue signal unify every control and source. STORY: See which PDF is in scope, ask a question, then inspect the cited passage. FIRST VIEWPORT: A slim shared top bar frames a centered document header, open thread, and persistent composer at the bottom. FORM: The user-pinned familiar AI-chat pattern takes precedence over seed 890c94b2; a single vertical thread and document context keep the flow honest on desktop and mobile. -->';
+const SUGGESTIONS = ['Give me a concise summary', 'What are the key ideas?', 'Find important dates or numbers'];
 
-function DocumentChatInner() {
+function ConversationView() {
   const router = useRouter();
-  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const { refresh } = useConversations();
   const [documentId, setDocumentId] = useState('');
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [documentTitle, setDocumentTitle] = useState('this document');
+  const [messages, setMessages] = useState<ChatMessageData[]>([]);
+  const [question, setQuestion] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [ready, setReady] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [dialog, setDialog] = useState<'add' | 'switch' | null>(null);
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const [loadingDocuments, setLoadingDocuments] = useState(false);
 
-  // The document id is the last path segment, so the page works both under the
-  // /documents/:id rewrite in dev and as a static export on Amplify Hosting.
+  // The document id is the last path segment, so this works under the
+  // /documents/:id rewrite in dev and as a static export on Amplify.
   useEffect(() => {
     const segments = window.location.pathname.split('/').filter(Boolean);
     setDocumentId(segments[segments.length - 1] ?? '');
   }, []);
 
-  const [chatId, setChatId] = useState<string | null>(null);
-  const [title, setTitle] = useState('New chat');
-  const [documentTitle, setDocumentTitle] = useState('Document');
-  const [messages, setMessages] = useState<ChatMessageData[]>([]);
-  const [question, setQuestion] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    const composer = composerRef.current;
-    if (!composer) return;
-    composer.style.height = 'auto';
-    composer.style.height = `${Math.min(composer.scrollHeight, 150)}px`;
-  }, [question]);
-
   useEffect(() => {
     if (!documentId) return;
-    const session = getSession();
-    if (!session) {
+    if (!getSession()) {
       router.replace('/login');
       return;
     }
-    async function init() {
+
+    let active = true;
+    async function open() {
       try {
         setError('');
-        const result = await apiFetch<ChatInitResponse>('/api/chats', {
+        const init = await apiFetch<ChatInitResponse>('/api/chats', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ documentId }),
         });
+        if (!active) return;
+        setChatId(init.chat.id);
+        setDocumentTitle(init.documentTitle || 'this document');
 
-        setChatId(result.chat.id);
-        setTitle(result.chat.title || 'New chat');
-        setDocumentTitle(result.documentTitle || 'Document');
-
-        const history = await apiFetch<MessagesResponse>(
-          `/api/chats/${result.chat.id}/messages`,
-        );
+        const history = await apiFetch<MessagesResponse>(`/api/chats/${init.chat.id}/messages`);
+        if (!active) return;
         setMessages(history.messages);
-        setHistoryLoaded(true);
-        if (history.chat.title) setTitle(history.chat.title);
+        setReady(true);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load chat.');
+        if (!active) return;
+        if (signOutIfUnauthorized(err, router)) return;
+        setError(err instanceof Error ? err.message : 'Failed to open this conversation.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
-    void init();
+    void open();
+    return () => {
+      active = false;
+    };
   }, [documentId, router]);
 
-  async function handleAsk(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const openDialog = useCallback(
+    async (mode: 'add' | 'switch') => {
+      setDialog(mode);
+      if (mode !== 'switch') return;
+      setLoadingDocuments(true);
+      try {
+        const data = await apiFetch<{ documents: DocumentItem[] }>('/api/documents');
+        setDocuments(data.documents);
+      } catch {
+        setDocuments([]);
+      } finally {
+        setLoadingDocuments(false);
+      }
+    },
+    [],
+  );
+
+  async function handleSend() {
     const trimmed = question.trim();
     if (!trimmed || !chatId || sending) return;
 
     const optimisticId = `temp-${Date.now()}`;
-    setMessages((current) => [
-      ...current,
-      { id: optimisticId, role: 'user', content: trimmed },
-    ]);
+    setMessages((current) => [...current, { id: optimisticId, role: 'user', content: trimmed }]);
     setQuestion('');
     setSending(true);
     setError('');
 
     try {
-      const { message, chatTitle } = await apiFetch<{
-        message: ChatMessageData;
-        chatTitle?: string | null;
-      }>(`/api/chats/${chatId}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: trimmed }),
-      });
+      const { message } = await apiFetch<{ message: ChatMessageData; chatTitle?: string | null }>(
+        `/api/chats/${chatId}/messages`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: trimmed }),
+        },
+      );
       setMessages((current) => [...current, message]);
-      if (chatTitle) setTitle(chatTitle);
+      void refresh();
     } catch (err) {
-      setMessages((current) => current.filter((message) => message.id !== optimisticId));
+      setMessages((current) => current.filter((item) => item.id !== optimisticId));
       setQuestion(trimmed);
-      setError(err instanceof Error ? err.message : 'Failed to get an answer. Your question is ready to retry.');
+      setError(err instanceof Error ? err.message : 'Could not get an answer. Your question is ready to retry.');
     } finally {
       setSending(false);
     }
   }
 
-  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      event.currentTarget.form?.requestSubmit();
-    }
-  }
-
-  function fillSuggestion(suggestion: string) {
-    setQuestion(suggestion);
-    composerRef.current?.focus();
-  }
-
   return (
-    <div className="app-page chat-page">
-      <span
-        className="direction-contract"
-        aria-hidden="true"
-        dangerouslySetInnerHTML={{ __html: directionContract }}
-      />
-      <NavBar />
-
-      <main className="chat-workspace" id="main-content" tabIndex={-1}>
-        <header className="chat-context">
-          <div className="chat-context-copy">
-            <Link href="/" className="back-link">
-              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M12.5 4.5 7 10l5.5 5.5M7.25 10h8" />
-              </svg>
-              Library
-            </Link>
-            <h1>{title === 'New chat' ? 'Ask your document' : title}</h1>
-          </div>
-          <div className="source-context" title={documentTitle}>
-            <span className="source-context-icon" aria-hidden="true">
-              <svg viewBox="0 0 20 20" fill="none">
-                <path d="M6 3.25h5.75L15.5 7v9.25H6a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 6 3.25Z" />
-                <path d="M11.5 3.5V7h3.5M7.5 10h5M7.5 12.75h4" />
-              </svg>
-            </span>
-            <span className="source-context-text">
-              <span className="source-context-label">Answering from</span>
-              <span className="source-context-title">{documentTitle}</span>
-            </span>
-            <span className="grounded-indicator" title="Answers use retrieved passages from this PDF">
-              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="m3.5 8.25 2.75 2.5 6.25-6" />
-              </svg>
-            </span>
-          </div>
-        </header>
-
-        <section
-          className={`chat-thread${messages.length === 0 ? ' chat-thread-empty' : ''}`}
-          aria-label="Conversation"
-          aria-live="polite"
-          aria-busy={loading || sending}
-        >
-          {loading ? (
-            <div className="chat-loading" role="status">
-              <span className="spinner" aria-hidden="true" />
-              Opening your document…
-            </div>
-          ) : !historyLoaded && error ? (
-            <div className="chat-error-state" role="alert">
-              <p>{error}</p>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-[720px] px-4 sm:px-6">
+          <div className="sticky top-0 z-10 -mx-4 border-b border-line bg-canvas/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+            <div className="flex items-center gap-2 rounded-pill border border-line bg-surface px-3 py-1.5">
+              <span className="flex size-4 items-center justify-center text-ink-2" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" className="size-4 stroke-current">
+                  <path d="M4.75 2.5h4.5l3 3v7.25h-7.5a1 1 0 0 1-1-1v-8.25a1 1 0 0 1 1-1Z" strokeWidth="1.2" />
+                  <path d="M9 2.75v3h3" strokeWidth="1.2" />
+                </svg>
+              </span>
+              <span className="min-w-0 truncate text-meta text-ink-2">{documentTitle}</span>
               <button
                 type="button"
-                className="button-secondary"
+                onClick={() => void openDialog('switch')}
+                className="ml-auto shrink-0 rounded-pill px-2 py-0.5 text-meta text-ink-2 transition-colors duration-150 hover:bg-fill hover:text-ink"
+              >
+                Switch
+              </button>
+            </div>
+          </div>
+
+          {loading ? (
+            <p className="mt-10 text-body text-ink-2">Opening your document…</p>
+          ) : !ready && error ? (
+            <div className="mt-10">
+              <p className="text-body text-ink">{error}</p>
+              <button
+                type="button"
                 onClick={() => window.location.reload()}
+                className="mt-3 text-meta text-accent underline-offset-4 hover:underline"
               >
                 Try again
               </button>
             </div>
           ) : messages.length === 0 ? (
-            <div className="chat-welcome">
-              <div className="welcome-mark" aria-hidden="true">
-                <svg viewBox="0 0 40 40" fill="none">
-                  <path d="M12 5.75h10l7 7v21.5H12a2 2 0 0 1-2-2v-24.5a2 2 0 0 1 2-2Z" />
-                  <path d="M22 6v7h7M15 21h11M15 26h8" />
-                  <circle cx="29.5" cy="29.5" r="6.25" />
-                  <path d="m27.5 29.5 1.35 1.35 2.9-2.9" />
-                </svg>
-              </div>
-              <h2>What would you like to understand?</h2>
-              <p className="welcome-description">
-                Ask a question about <strong>{documentTitle}</strong>. Answers stay grounded in this
-                document, with passages you can check for yourself.
+            <div className="py-16">
+              <h1 className="text-title font-semibold text-ink">What would you like to understand?</h1>
+              <p className="mt-2 text-body text-ink-2">
+                Ask about {documentTitle}. Answers stay inside this document, with the pages they
+                came from.
               </p>
-              <div className="suggestion-list" aria-label="Suggested questions">
-                {[
-                  'Give me a concise summary',
-                  'What are the key ideas?',
-                  'Find important dates or numbers',
-                ].map((suggestion) => (
+              <div className="mt-5 flex flex-wrap gap-2">
+                {SUGGESTIONS.map((suggestion) => (
                   <button
-                    className="suggestion-button"
                     key={suggestion}
                     type="button"
-                    onClick={() => fillSuggestion(suggestion)}
+                    onClick={() => setQuestion(suggestion)}
+                    className="rounded-pill border border-line bg-surface px-3 py-1.5 text-meta text-ink-2 transition-colors duration-150 hover:border-line-strong hover:text-ink"
                   >
                     {suggestion}
-                    <span aria-hidden="true">↗</span>
                   </button>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="message-list">
+            <div className="flex flex-col gap-6 pb-8 pt-6">
               {messages.map((message) => (
                 <ChatMessage key={message.id} message={message} />
               ))}
               {sending && (
-                <div className="assistant-pending" role="status">
-                  <span className="assistant-avatar" aria-hidden="true">
-                    <svg viewBox="0 0 20 20" fill="none">
-                      <path d="M10 2.5v4M10 13.5v4M2.5 10h4m7 0h4M4.7 4.7l2.8 2.8m5 5 2.8 2.8m0-10.6-2.8 2.8m-5 5-2.8 2.8" />
-                    </svg>
-                  </span>
-                  <span>Searching this document…</span>
-                  <span className="thinking-dots" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                </div>
+                <p className="text-meta text-ink-2" role="status">
+                  Searching this document…
+                </p>
               )}
             </div>
           )}
-        </section>
-
-        <div className="composer-dock">
-          {error && chatId && historyLoaded && (
-            <div className="notice notice-error chat-send-error" role="alert">
-              <span>{error}</span>
-            </div>
-          )}
-          <form className="composer" onSubmit={handleAsk}>
-            <label className="visually-hidden" htmlFor="chat-question">
-              Ask a question about {documentTitle}
-            </label>
-            <textarea
-              ref={composerRef}
-              id="chat-question"
-              name="question"
-              rows={1}
-              autoComplete="off"
-              value={question}
-              onChange={(event) => {
-                setQuestion(event.target.value);
-                if (error) setError('');
-              }}
-              onKeyDown={handleComposerKeyDown}
-              placeholder="Ask a question about this document…"
-              disabled={loading || !historyLoaded || sending || !chatId}
-            />
-            <div className="composer-footer">
-              <span className="composer-hint">Answers use this document only</span>
-              <button
-                className="send-button"
-                type="submit"
-                disabled={loading || !historyLoaded || sending || !chatId || !question.trim()}
-                aria-label={sending ? 'Searching document' : 'Send question'}
-                title="Send question"
-              >
-                {sending ? (
-                  <span className="spinner spinner-light" aria-hidden="true" />
-                ) : (
-                  <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path d="M10 15.5V4.75m0 0L5.75 9M10 4.75 14.25 9" />
-                  </svg>
-                )}
-              </button>
-            </div>
-          </form>
-          <p className="composer-disclaimer">
-            Press <kbd>Enter</kbd> to ask <span aria-hidden="true">·</span> <kbd>Shift</kbd>+<kbd>Enter</kbd>{' '}
-            for a new line
-          </p>
         </div>
-      </main>
+      </div>
+
+      <Composer
+        value={question}
+        onChange={(value) => {
+          setQuestion(value);
+          if (error) setError('');
+        }}
+        onSubmit={() => void handleSend()}
+        sending={sending}
+        disabled={loading || !ready || !chatId}
+        hint="Answers use this document only"
+        onAddDocument={() => void openDialog('add')}
+        onSwitchDocument={() => void openDialog('switch')}
+        error={ready && error ? error : undefined}
+      />
+
+      <UploadDialog
+        open={dialog !== null}
+        mode={dialog ?? 'add'}
+        documents={documents}
+        loadingDocuments={loadingDocuments}
+        onClose={() => setDialog(null)}
+        onUploaded={(id) => {
+          setDialog(null);
+          router.push(`/documents/${id}`);
+        }}
+        onSwitch={(document) => {
+          setDialog(null);
+          router.push(`/documents/${document.id}`);
+        }}
+      />
     </div>
   );
 }
 
 export default function DocumentChatPage() {
+  const [documentId, setDocumentId] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    const segments = window.location.pathname.split('/').filter(Boolean);
+    setDocumentId(segments[segments.length - 1] ?? '');
+  }, []);
+
   return (
-    <Suspense
-      fallback={
-        <div className="chat-loading chat-page-fallback" role="status">
-          <span className="spinner" aria-hidden="true" />
-          Loading chat…
-        </div>
-      }
-    >
-      <DocumentChatInner />
-    </Suspense>
+    <AppShell activeDocumentId={documentId}>
+      <ConversationView />
+    </AppShell>
   );
 }
