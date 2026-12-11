@@ -1,0 +1,336 @@
+import { type Request, type Response, Router } from 'express';
+import { resolveUserId } from '../auth.js';
+import { decryptApiKey } from '../crypto.js';
+import { fetchEmbeddings, toPgVector } from '../embeddings.js';
+import { type ChatTurn, generateAnswer, type LlmProvider, ProviderError } from '../llm.js';
+import { getSupabaseClient } from '../supabase.js';
+
+export const chatsRouter = Router();
+
+interface MatchedChunk {
+  id: string;
+  content: string;
+  page: number | null;
+  similarity: number;
+}
+
+interface Citation {
+  chunkId: string;
+  page: number | null;
+  snippet: string;
+}
+
+const MIN_SIMILARITY = 0.5;
+const NO_MATCH_ANSWER = 'I could not find this in the document';
+
+const SYSTEM_PROMPT = [
+  'You are a document question-answering assistant.',
+  'Answer ONLY using the numbered context blocks provided below.',
+  'If the context does not contain the answer, clearly say that the document does not contain the answer (or "I don\'t know").',
+  'Reference the chunk numbers you used in square brackets like [1], [2].',
+].join(' ');
+
+function extractCitations(answerText: string, chunks: MatchedChunk[]): Citation[] {
+  const seen = new Set<number>();
+  const citations: Citation[] = [];
+
+  for (const match of answerText.matchAll(/\[(\d+)\]/g)) {
+    const idx = Number(match[1]);
+    if (idx >= 1 && idx <= chunks.length && !seen.has(idx)) {
+      seen.add(idx);
+      const chunk = chunks[idx - 1];
+      citations.push({
+        chunkId: chunk.id,
+        page: chunk.page,
+        snippet: chunk.content.slice(0, 200),
+      });
+    }
+  }
+
+  return citations;
+}
+
+chatsRouter.post('/', async (req: Request, res: Response) => {
+  const userId = await resolveUserId(req, res);
+  if (!userId) return;
+
+  const documentId = typeof req.body?.documentId === 'string' ? req.body.documentId.trim() : '';
+  if (!documentId) {
+    res.status(400).json({ error: 'Missing required documentId.' });
+    return;
+  }
+
+  const supabase = getSupabaseClient();
+  const { data: doc, error: docError } = await supabase
+    .from('documents')
+    .select('id, title')
+    .eq('id', documentId)
+    .eq('user_id', userId)
+    .is('superseded_at', null)
+    .maybeSingle();
+
+  if (docError) {
+    res.status(500).json({ error: docError.message });
+    return;
+  }
+  if (!doc) {
+    res.status(404).json({ error: 'Document not found.' });
+    return;
+  }
+
+  const { data: existingChat, error: existingErr } = await supabase
+    .from('chats')
+    .select('id, user_id, document_id, title, created_at')
+    .eq('user_id', userId)
+    .eq('document_id', documentId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (existingErr) {
+    res.status(500).json({ error: existingErr.message });
+    return;
+  }
+  if (existingChat) {
+    res.json({ chat: existingChat, documentTitle: doc.title });
+    return;
+  }
+
+  const { data: newChat, error: createErr } = await supabase
+    .from('chats')
+    .insert({ user_id: userId, document_id: documentId, title: null })
+    .select('id, user_id, document_id, title, created_at')
+    .single();
+
+  if (createErr || !newChat) {
+    res.status(500).json({ error: createErr?.message ?? 'Failed to create chat.' });
+    return;
+  }
+
+  res.status(201).json({ chat: newChat, documentTitle: doc.title });
+});
+
+chatsRouter.get('/:id/messages', async (req: Request, res: Response) => {
+  const userId = await resolveUserId(req, res);
+  if (!userId) return;
+
+  const chatId = req.params.id;
+  const supabase = getSupabaseClient();
+
+  const { data: chat, error: chatError } = await supabase
+    .from('chats')
+    .select('id, user_id, document_id, title, created_at')
+    .eq('id', chatId)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (chatError) {
+    res.status(500).json({ error: chatError.message });
+    return;
+  }
+  if (!chat) {
+    res.status(404).json({ error: 'Chat not found.' });
+    return;
+  }
+
+  const { data: messages, error: msgError } = await supabase
+    .from('messages')
+    .select('id, chat_id, role, content, citations, created_at')
+    .eq('chat_id', chatId)
+    .eq('user_id', userId)
+    .order('created_at', { ascending: true });
+
+  if (msgError) {
+    res.status(500).json({ error: msgError.message });
+    return;
+  }
+
+  res.json({ chat, messages: messages ?? [] });
+});
+
+chatsRouter.post('/:id/messages', async (req: Request, res: Response) => {
+  const userId = await resolveUserId(req, res);
+  if (!userId) return;
+
+  const chatId = req.params.id;
+  const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+  if (!question) {
+    res.status(400).json({ error: 'Missing required question string.' });
+    return;
+  }
+
+  const supabase = getSupabaseClient();
+
+  const { data: chat, error: chatError } = await supabase
+    .from('chats')
+    .select('id, user_id, document_id, title')
+    .eq('id', chatId)
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (chatError) {
+    res.status(500).json({ error: chatError.message });
+    return;
+  }
+  if (!chat) {
+    res.status(404).json({ error: 'Chat not found.' });
+    return;
+  }
+
+  let chatTitle = chat.title;
+  if (!chatTitle) {
+    chatTitle = question.slice(0, 80);
+    await supabase
+      .from('chats')
+      .update({ title: chatTitle })
+      .eq('id', chat.id)
+      .eq('user_id', userId);
+  }
+
+  let queryEmbedding: number[];
+  try {
+    const [vec] = await fetchEmbeddings([question]);
+    queryEmbedding = vec;
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : 'Failed to embed question.',
+    });
+    return;
+  }
+
+  const { data: matched, error: matchError } = await supabase.rpc('match_chunks', {
+    p_document_id: chat.document_id,
+    p_query_embedding: toPgVector(queryEmbedding),
+    p_limit: 6,
+  });
+
+  if (matchError) {
+    res.status(500).json({ error: matchError.message });
+    return;
+  }
+
+  const chunks = (matched ?? []) as MatchedChunk[];
+  const bestSimilarity = chunks.length > 0 ? Math.max(...chunks.map((c) => c.similarity)) : 0;
+
+  if (chunks.length === 0 || bestSimilarity < MIN_SIMILARITY) {
+    const { data: savedPair, error: saveError } = await supabase
+      .from('messages')
+      .insert([
+        { chat_id: chat.id, user_id: chat.user_id, role: 'user', content: question, citations: null },
+        {
+          chat_id: chat.id,
+          user_id: chat.user_id,
+          role: 'assistant',
+          content: NO_MATCH_ANSWER,
+          citations: [],
+        },
+      ])
+      .select('id, chat_id, role, content, citations, created_at');
+
+    if (saveError || !savedPair) {
+      res.status(500).json({ error: saveError?.message ?? 'Failed to save messages.' });
+      return;
+    }
+
+    res.status(201).json({ message: savedPair[1], chatTitle });
+    return;
+  }
+
+  const { data: keyRow, error: keyError } = await supabase
+    .from('api_keys')
+    .select('provider, model, key_cipher')
+    .eq('user_id', chat.user_id)
+    .maybeSingle();
+
+  if (keyError) {
+    res.status(500).json({ error: keyError.message });
+    return;
+  }
+  if (!keyRow) {
+    res.status(400).json({ error: 'No API key configured for this user.' });
+    return;
+  }
+
+  const provider = keyRow.provider as LlmProvider;
+  if (provider !== 'gemini' && provider !== 'openai') {
+    res.status(400).json({ error: `Unsupported provider: ${keyRow.provider}` });
+    return;
+  }
+
+  let apiKey: string;
+  try {
+    apiKey = decryptApiKey(keyRow.key_cipher);
+  } catch {
+    res.status(500).json({ error: 'Failed to decrypt stored API key.' });
+    return;
+  }
+
+  const { data: recentRows, error: historyError } = await supabase
+    .from('messages')
+    .select('role, content')
+    .eq('chat_id', chat.id)
+    .order('created_at', { ascending: false })
+    .limit(4);
+
+  if (historyError) {
+    res.status(500).json({ error: historyError.message });
+    return;
+  }
+
+  const history: ChatTurn[] = (recentRows ?? [])
+    .reverse()
+    .filter((m): m is ChatTurn => m.role === 'user' || m.role === 'assistant')
+    .map((m) => ({ role: m.role, content: m.content }));
+
+  const contextBlocks = chunks
+    .map((c, idx) => `[${idx + 1}] (Page ${c.page ?? '?'})\n${c.content}`)
+    .join('\n\n');
+
+  const messagesForModel: ChatTurn[] = [
+    ...history,
+    {
+      role: 'user',
+      content: `Context:\n${contextBlocks}\n\nQuestion: ${question}`,
+    },
+  ];
+
+  let answerText: string;
+  try {
+    const result = await generateAnswer({
+      provider,
+      apiKey,
+      model: keyRow.model ?? undefined,
+      system: SYSTEM_PROMPT,
+      messages: messagesForModel,
+    });
+    answerText = result.text;
+  } catch (err) {
+    const message =
+      err instanceof ProviderError ? err.message : 'Upstream model provider error.';
+    res.status(502).json({ error: message });
+    return;
+  }
+
+  const citations = extractCitations(answerText, chunks);
+
+  const { data: savedPair, error: saveError } = await supabase
+    .from('messages')
+    .insert([
+      { chat_id: chat.id, user_id: chat.user_id, role: 'user', content: question, citations: null },
+      {
+        chat_id: chat.id,
+        user_id: chat.user_id,
+        role: 'assistant',
+        content: answerText,
+        citations,
+      },
+    ])
+    .select('id, chat_id, role, content, citations, created_at');
+
+  if (saveError || !savedPair) {
+    res.status(500).json({ error: saveError?.message ?? 'Failed to save messages.' });
+    return;
+  }
+
+  res.status(201).json({ message: savedPair[1], chatTitle });
+});
