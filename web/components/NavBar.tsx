@@ -1,15 +1,27 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { clearSession } from '@/lib/api';
+import { usePathname, useRouter } from 'next/navigation';
+import { useSyncExternalStore } from 'react';
+import { clearSession, getSession } from '@/lib/api';
 
-interface NavBarProps {
-  email?: string;
+function subscribeToSession(onChange: () => void) {
+  window.addEventListener('storage', onChange);
+  return () => window.removeEventListener('storage', onChange);
 }
 
-export function NavBar({ email }: NavBarProps) {
+function getSessionEmail() {
+  return getSession()?.email ?? '';
+}
+
+function getServerSessionEmail() {
+  return '';
+}
+
+export function NavBar() {
   const router = useRouter();
+  const pathname = usePathname();
+  const email = useSyncExternalStore(subscribeToSession, getSessionEmail, getServerSessionEmail);
 
   function handleSignOut() {
     clearSession();
@@ -17,28 +29,36 @@ export function NavBar({ email }: NavBarProps) {
   }
 
   return (
-    <header className="border-b border-zinc-200 bg-white">
-      <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="text-base font-semibold text-zinc-900">
-            DocChat
+    <header className="app-header">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+      <div className="app-header-inner">
+        <div className="header-brand-group">
+          <Link href="/" className="brand-lockup" aria-label="DocChat home" translate="no">
+            <span className="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M7.5 3.75h6.75L19.5 9v11.25H7.5a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" />
+                <path d="M14 4v5h5M9 13h6M9 16h4" />
+              </svg>
+            </span>
+            <span>DocChat</span>
           </Link>
-          <nav className="flex items-center gap-4 text-sm text-zinc-600">
-            <Link href="/" className="hover:text-zinc-900">
+          <nav className="app-navigation" aria-label="Main navigation">
+            <Link href="/" aria-current={pathname === '/' ? 'page' : undefined}>
               Documents
             </Link>
-            <Link href="/settings" className="hover:text-zinc-900">
+            <Link
+              href="/settings"
+              aria-current={pathname === '/settings' ? 'page' : undefined}
+            >
               Settings
             </Link>
           </nav>
         </div>
-        <div className="flex items-center gap-3 text-sm">
-          {email && <span className="hidden text-zinc-500 sm:inline">{email}</span>}
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="rounded-md border border-zinc-300 px-3 py-1 text-zinc-700 hover:bg-zinc-50"
-          >
+        <div className="header-account">
+          {email && <span className="account-email" title={email}>{email}</span>}
+          <button type="button" onClick={handleSignOut} className="sign-out-button">
             Sign out
           </button>
         </div>

@@ -19,7 +19,6 @@ interface ApiKeyStatus {
 
 export default function SettingsPage() {
   const router = useRouter();
-  const [email, setEmail] = useState('');
   const [provider, setProvider] = useState<'gemini' | 'openai'>('gemini');
   const [model, setModel] = useState(DEFAULT_MODELS.gemini);
   const [apiKey, setApiKey] = useState('');
@@ -37,8 +36,6 @@ export default function SettingsPage() {
       router.replace('/login');
       return;
     }
-    setEmail(session.email);
-
     async function loadKey() {
       try {
         const status = await apiFetch<ApiKeyStatus>('/api/settings/api-key');
@@ -115,9 +112,9 @@ export default function SettingsPage() {
 
   return (
     <div className="min-h-screen bg-zinc-50">
-      <NavBar email={email} />
+      <NavBar />
 
-      <main className="mx-auto max-w-xl px-4 py-8">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-xl px-4 py-8">
         <div className="rounded-xl border border-zinc-200 bg-white p-6">
           <h1 className="text-lg font-semibold text-zinc-900">Model Provider Settings</h1>
           <p className="mt-1 text-sm text-zinc-500">
@@ -125,19 +122,19 @@ export default function SettingsPage() {
           </p>
 
           {error && (
-            <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <div role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {error}
             </div>
           )}
 
           {testSuccess && (
-            <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+            <div role="status" className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
               {testSuccess}
             </div>
           )}
 
           {loading ? (
-            <p className="mt-6 text-sm text-zinc-500">Loading settings...</p>
+            <p role="status" className="mt-6 text-sm text-zinc-500">Loading settings…</p>
           ) : saved?.configured && !editing ? (
             <div className="mt-6 space-y-4">
               <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm">
@@ -164,7 +161,7 @@ export default function SettingsPage() {
                   onClick={() => void handleTest(true)}
                   className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
                 >
-                  {testing ? 'Testing...' : 'Test saved model'}
+                  {testing ? 'Testing…' : 'Test saved model'}
                 </button>
                 <button
                   type="button"
@@ -187,6 +184,7 @@ export default function SettingsPage() {
                 </label>
                 <select
                   id="provider"
+                  name="provider"
                   value={provider}
                   onChange={(e) => handleProviderChange(e.target.value as 'gemini' | 'openai')}
                   className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
@@ -202,14 +200,17 @@ export default function SettingsPage() {
                 </label>
                 <input
                   id="model"
+                  name="model"
                   type="text"
                   required
+                  autoComplete="off"
+                  spellCheck={false}
                   value={model}
                   onChange={(e) => {
                     setModel(e.target.value);
                     setTestSuccess('');
                   }}
-                  placeholder={DEFAULT_MODELS[provider]}
+                  placeholder={`${DEFAULT_MODELS[provider]}…`}
                   className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 font-mono text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
                 />
                 <p className="mt-1 text-xs text-zinc-500">
@@ -223,14 +224,17 @@ export default function SettingsPage() {
                 </label>
                 <input
                   id="apiKey"
+                  name="apiKey"
                   type="password"
                   required
+                  autoComplete="off"
+                  spellCheck={false}
                   value={apiKey}
                   onChange={(e) => {
                     setApiKey(e.target.value);
                     setTestSuccess('');
                   }}
-                  placeholder="Paste your API key"
+                  placeholder="Paste your API key…"
                   className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
                 />
               </div>
@@ -242,14 +246,14 @@ export default function SettingsPage() {
                   onClick={() => void handleTest(false)}
                   className="rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
                 >
-                  {testing ? 'Testing...' : 'Test model'}
+                  {testing ? 'Testing…' : 'Test model'}
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
                   className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
                 >
-                  {saving ? 'Saving...' : 'Save key'}
+                  {saving ? 'Saving…' : 'Save key'}
                 </button>
                 {saved?.configured && (
                   <button

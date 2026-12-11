@@ -20,78 +20,85 @@ export function ChatMessage({ message }: { message: ChatMessageData }) {
   const isNotFound = !isUser && message.content === NOT_FOUND_TEXT;
   const citations = message.citations ?? [];
 
-  return (
-    <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
-      <div
-        className={`max-w-[85%] rounded-lg px-4 py-2.5 text-sm leading-relaxed ${
-          isUser
-            ? 'bg-zinc-900 text-white'
-            : isNotFound
-              ? 'border border-amber-200 bg-amber-50 text-amber-900'
-              : 'border border-zinc-200 bg-white text-zinc-900'
-        }`}
-      >
-        {isUser ? (
-          <p className="whitespace-pre-wrap">{message.content}</p>
-        ) : (
-          <div className="space-y-2">
-            <ReactMarkdown
-              components={{
-                p: ({ children }) => <p className="leading-relaxed">{children}</p>,
-                strong: ({ children }) => (
-                  <strong className="font-semibold text-zinc-950">{children}</strong>
-                ),
-                ul: ({ children }) => (
-                  <ul className="list-disc space-y-1 pl-4">{children}</ul>
-                ),
-                ol: ({ children }) => (
-                  <ol className="list-decimal space-y-1 pl-4">{children}</ol>
-                ),
-                li: ({ children }) => <li>{children}</li>,
-                code: ({ className, children }) => {
-                  const isBlock = Boolean(className);
-                  return isBlock ? (
-                    <code className="block overflow-x-auto rounded bg-zinc-900 p-2.5 font-mono text-xs text-zinc-100">
-                      {children}
-                    </code>
-                  ) : (
-                    <code className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-xs text-zinc-800">
-                      {children}
-                    </code>
-                  );
-                },
-                pre: ({ children }) => <pre className="my-1">{children}</pre>,
-              }}
-            >
-              {message.content}
-            </ReactMarkdown>
-          </div>
-        )}
+  if (isUser) {
+    return (
+      <article className="message message-user">
+        <p>{message.content}</p>
+      </article>
+    );
+  }
 
-        {isNotFound && (
-          <p className="mt-1 text-xs text-amber-700">
-            No matching passages exceeded the relevance threshold.
-          </p>
+  return (
+    <article className="message message-assistant">
+      <div className="assistant-avatar" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none">
+          <path d="M10 2.5v4M10 13.5v4M2.5 10h4m7 0h4M4.7 4.7l2.8 2.8m5 5 2.8 2.8m0-10.6-2.8 2.8m-5 5-2.8 2.8" />
+        </svg>
+      </div>
+      <div className="assistant-message-body">
+        <div className="assistant-byline">
+          <span translate="no">DocChat</span>
+          <span className="byline-separator" aria-hidden="true">·</span>
+          <span>Grounded answer</span>
+        </div>
+        <div className={`assistant-copy${isNotFound ? ' answer-not-found' : ''}`}>
+          <ReactMarkdown
+            components={{
+              p: ({ children }) => <p>{children}</p>,
+              strong: ({ children }) => <strong>{children}</strong>,
+              ul: ({ children }) => <ul>{children}</ul>,
+              ol: ({ children }) => <ol>{children}</ol>,
+              li: ({ children }) => <li>{children}</li>,
+              blockquote: ({ children }) => <blockquote>{children}</blockquote>,
+              code: ({ className, children }) =>
+                className ? (
+                  <code className="code-block">{children}</code>
+                ) : (
+                  <code className="inline-code">{children}</code>
+                ),
+              pre: ({ children }) => <pre>{children}</pre>,
+            }}
+          >
+            {message.content}
+          </ReactMarkdown>
+          {isNotFound && (
+            <p className="not-found-note">
+              No matching passages exceeded the relevance threshold.
+            </p>
+          )}
+        </div>
+
+        {citations.length > 0 && (
+          <details className="citation-details">
+            <summary>
+              <span className="citation-summary-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none">
+                  <path d="M4.75 2.5h4.5l3 3v7.25h-7.5a1 1 0 0 1-1-1v-8.25a1 1 0 0 1 1-1Z" />
+                  <path d="M9 2.75v3h3M6 8.5h4.5M6 10.75h3" />
+                </svg>
+              </span>
+              <span>{citations.length} {citations.length === 1 ? 'source' : 'sources'}</span>
+              <span className="citation-summary-pages">
+                {citations.map((citation) => `p. ${citation.page ?? '?'}`).join(' · ')}
+              </span>
+              <svg className="citation-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" />
+              </svg>
+            </summary>
+            <div className="citation-list">
+              {citations.map((citation, index) => (
+                <figure className="citation" key={`${citation.chunkId}-${index}`}>
+                  <figcaption>
+                    <span>Source {index + 1}</span>
+                    <span className="citation-page">Page {citation.page ?? 'not specified'}</span>
+                  </figcaption>
+                  <blockquote>{citation.snippet}</blockquote>
+                </figure>
+              ))}
+            </div>
+          </details>
         )}
       </div>
-
-      {!isUser && citations.length > 0 && (
-        <div className="mt-2 max-w-[85%] space-y-1.5">
-          <p className="text-xs font-medium text-zinc-500">Sources</p>
-          {citations.map((c, idx) => (
-            <div
-              key={`${c.chunkId}-${idx}`}
-              className="rounded border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-700"
-            >
-              <span className="font-semibold text-zinc-900">
-                Page {c.page ?? '?'}
-              </span>
-              <span className="mx-1.5 text-zinc-400">·</span>
-              <span>{c.snippet}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    </article>
   );
 }
