@@ -1,175 +1,172 @@
-# Document Chat App
+# DocChat — chat with your documents
 
-TypeScript monorepo for a document-chat application.
+Upload a PDF, ask questions about it, and get answers that stay inside the document with the exact pages they came from.
 
-## Folder Layout
+- **Live app:** https://main.d2kti8af7yndnl.amplifyapp.com
+- **API:** https://4ti9w0e9bh.execute-api.ap-south-1.amazonaws.com/prod
+- **Demo account:** `demo.docchat@example.com` (password shared with the submission, not in the repo)
+
+The demo account already has three documents and four conversations, including a version-2 document, so the versioning behaviour can be seen without uploading anything.
+
+## What it does
+
+- Sign up or sign in with email and password. Each account only ever sees its own documents.
+- Upload a PDF with a title. The API extracts the text, splits it into passages, embeds them and stores them in Postgres.
+- Ask a question about one document. The answer is generated only from the retrieved passages of that document, and every answer carries the passages it used.
+- Upload a new PDF under the same title and it becomes version 2. The old version is superseded, not deleted, and questions are answered from the current version only.
+- Choose a model provider (Gemini or OpenAI) per account and keep the key encrypted on the server.
+
+## Screenshots
+
+**Conversation.** The document stays visible in the pill at the top, answers are plain text, and the source row under an answer expands to the passage and its page.
+
+![Conversation](docs/screenshots/conversation.png)
+
+**Library.** Every active document with its version, passage count and date. Superseded versions are hidden from the library but kept in the database.
+
+![Library](docs/screenshots/library.png)
+
+**Settings.** Provider, model and key for the signed-in account. The key is encrypted before it is stored.
+
+![Settings](docs/screenshots/settings.png)
+
+**Mobile.** Same app at 390px: the sidebar becomes a slide-over behind the menu button.
+
+<img src="docs/screenshots/mobile.png" alt="Conversation on a phone" width="320" />
+
+**Dark mode.** Follows the operating system setting; the same tokens drive both themes.
+
+![Dark mode](docs/screenshots/dark-mode.png)
+
+## Architecture
 
 ```text
-.
-├── api/                 # Express + TypeScript backend
-│   ├── src/
-│   │   └── index.ts
-│   ├── .env.example
-│   ├── package.json
-│   └── tsconfig.json
-├── supabase/
-│   └── schema.sql       # pgvector schema, indexes, and match_chunks RPC
-├── web/                 # Next.js App Router + TypeScript + Tailwind frontend
-├── DESIGN.md            # Visual design system and reusable UI guidance
-├── PRODUCT.md           # Repository-inferred product behavior and constraints
-├── .gitignore
-├── AGENTS.md
-├── AI-NOTES.md          # Step-by-step prompt & build log
-└── README.md
+Browser (Next.js, static export on Amplify)
+   │  fetch with a Supabase access token
+   ▼
+API (Express on Lambda, behind API Gateway)
+   ├── Supabase Auth      sign up / sign in, issues the JWT the API verifies
+   ├── Supabase Postgres  documents, chunks, chats, messages, api_keys (pgvector)
+   └── Supabase Edge Fn   "embed" — turns text into 384-dimension vectors
+   │
+   └── Gemini or OpenAI   generates the answer from the retrieved passages
 ```
 
-## Running Both Apps
+- `web/` is a Next.js App Router app. It holds no secrets and never talks to Postgres directly; every read and write goes through the API.
+- `api/` is an Express app. `api/src/app.ts` builds it, `api/src/index.ts` runs it locally, and `api/src/lambda.ts` wraps the same app with `serverless-http` for Lambda.
+- Supabase is the only database. The API uses the service role key server-side; the browser only ever holds a user access token.
 
-### 1. API (`api/`)
+## How the RAG works
+
+1. **Upload.** `POST /api/documents` accepts multipart form data (a PDF and a title), checks the type is `application/pdf`, and reads the bytes into memory. Nothing is written to disk, which is what makes Lambda workable.
+2. **Parse.** `api/src/pdf.ts` runs `pdf-parse` with a custom page renderer so every passage keeps its 1-based page number. Text is re-spaced and blank lines are collapsed, because PDF extraction produces ragged whitespace.
+3. **Chunk.** Each page is split into passages of about 800 characters with 100 characters of overlap. The split prefers a paragraph break, then a sentence end, then a word boundary, and never cuts a word. Overlap keeps a sentence that straddles a boundary retrievable from either side. 800 characters is roughly 150–200 words: small enough that a passage is about one idea, large enough that the embedding has something to work with.
+4. **Embed.** Chunks are embedded in batches of 32 through the `embed` edge function (`gte-small`, 384 dimensions, no external API key). Vectors are stored in `chunks.embedding` as `vector(384)` with an `ivfflat` cosine index.
+5. **Ask.** `POST /api/chats/:id/messages` embeds the question with the same model, then calls `match_chunks(document_id, query_embedding, limit)` — a SQL function that returns the closest passages from that document only, excluding superseded versions, ordered by cosine similarity.
+6. **Answer.** Passages below a 0.5 similarity floor are dropped. If nothing clears the floor the API answers "I could not find this in the document" instead of guessing. Otherwise the model is given numbered passages and told to answer only from them and to cite the numbers it used.
+7. **Cite.** The bracketed numbers in the answer (`[1]` or `[1, 2]`) are mapped back to the chunks they came from, and the API returns those chunks with their page numbers. The UI shows them as the source row under the answer.
+
+Because retrieval is scoped to one document and the prompt forbids outside knowledge, the failure mode is "I don't know" rather than a confident wrong answer.
+
+## Versioning
+
+Uploading a PDF under a title that already exists inserts a **new document row** with `version = version + 1` and sets `superseded_at` on the previous one.
+
+- The library lists only `superseded_at is null`, so it shows one card per title with the current version.
+- `match_chunks` filters to non-superseded documents, so answers only ever come from the current text.
+- Old chunks, chats and messages are kept. A conversation belongs to a document version, so a replaced version's conversation leaves the sidebar; opening its link directly shows "This document was replaced by a newer version" with a button to the current one instead of a dead end.
+- `GET /api/chats` only returns conversations whose document is still current, and `POST /api/chats` answers `409` with `code: document_superseded`, the superseded version and the id of the current one.
+
+## Running it locally
+
+Requirements: Node 22+, a Supabase project with the `vector` extension, and a Gemini or OpenAI API key.
 
 ```bash
+# 1. database
+#    apply supabase/schema.sql to your project (SQL editor or a migration)
+
+# 2. API
 cd api
-cp .env.example .env
+cp .env.example .env.local
+# fill SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, KEY_ENCRYPTION_SECRET
 npm install
-npm run dev
-```
+npm run dev            # http://localhost:4000, GET /health -> {"ok":true}
 
-The API server listens on `http://localhost:4000` (or `PORT` from `api/.env`) and exposes `GET /health` returning `{ ok: true }`.
-
-### 2. Web (`web/`)
-
-```bash
-cd web
+# 3. web
+cd ../web
 npm install
-npm run dev
+npm run dev            # http://localhost:3000, calls the API on :4000 by default
 ```
 
-The Next.js app runs on `http://localhost:3000`.
+`KEY_ENCRYPTION_SECRET` is any long random string. It encrypts provider keys with AES-256-GCM before they are stored, so changing it makes previously saved keys unreadable.
 
-### Using the web app
+After signing in, open **Settings**, paste a provider key and save it — questions cannot be answered until an account has a key.
 
-- **Sidebar:** every conversation, newest activity first, grouped Today / Yesterday / Earlier. The first line is the conversation title (the first question), the second is the document it belongs to. Hovering a row reveals delete, which asks for confirmation inline. The account chip and sign-out sit at the bottom.
-- **Documents (`/`):** the library. With no documents the main area is a centred empty state with one primary "Add document" action; otherwise documents are listed as cards with version, passage count and date.
-- **Conversation (`/documents/:id`):** the document sits in a pill at the top of the column, the thread is capped at 720px, user turns are right-aligned bubbles, answers are plain text with a collapsible source row underneath ("n sources", a page chip per passage, the passage text on click). The composer is pinned to the bottom, grows with the text, and holds the add/switch document menu and the send button. `Enter` sends, `Shift+Enter` adds a line.
-- **Model settings (`/settings`):** choose Gemini or OpenAI, configure a model, test it, and save the key through the API. Keys stay server-side.
-
-The web app uses `NEXT_PUBLIC_API_URL` when set; otherwise it calls `http://localhost:4000`. It never talks to Supabase from browser code.
-
-### UI structure
-
-```text
-web/
-├── app/
-│   ├── layout.tsx           # html shell + metadata
-│   ├── globals.css          # design tokens, base layer, answer typography
-│   ├── page.tsx             # library / empty state
-│   ├── documents/page.tsx   # conversation (reads the id from the URL path)
-│   ├── settings/page.tsx    # provider + key
-│   └── login/page.tsx       # sign in / sign up
-├── components/
-│   ├── AppShell.tsx         # sidebar + main column, owns the conversation list
-│   ├── Sidebar.tsx          # grouped conversations, delete confirm, account
-│   ├── ChatMessage.tsx      # user bubble / plain answer
-│   ├── SourceList.tsx       # collapsible source row with page chips
-│   ├── Composer.tsx         # growing textarea, add/switch menu, send
-│   ├── UploadDialog.tsx     # "Add document" and "Switch document"
-│   └── Button.tsx           # the only button: primary / secondary / ghost / danger
-└── lib/
-    ├── api.ts               # session storage, apiFetch, ApiError
-    └── ui.ts                # card/field/label class tokens, conversation helpers
-```
-
-### Design tokens
-
-All of it lives in `web/app/globals.css` as CSS variables, exposed to Tailwind through `@theme inline`, so utilities follow the theme and light/dark stay in step.
-
-| token | light | dark | used for |
-| --- | --- | --- | --- |
-| `--canvas` | `#ffffff` | `#0b0b0c` | page background |
-| `--sidebar` | `rgba(246,246,248,.86)` | `rgba(28,28,30,.86)` | translucent sidebar over a blur |
-| `--surface` | `#ffffff` | `#1c1c1e` | cards, composer, dialogs |
-| `--surface-2` | `#f5f5f7` | `#232326` | user bubbles, subtle fills |
-| `--ink` / `--ink-2` | `#1d1d1f` / `#5f6368` | `#f5f5f7` / `#a1a1a6` | primary and secondary text |
-| `--line` / `--line-strong` | 9% / 16% black | 10% / 18% white | hairlines and borders |
-| `--fill` / `--fill-strong` | 10% / 18% grey | 24% / 36% grey | hover and pressed states |
-| `--accent` | `#0b63ce` | `#4a9eff` | send button and active states only |
-| `--danger` / `--success` | `#b3261e` / `#1f6b45` | `#ff6b60` / `#5ed49a` | destructive and confirmation text |
-
-Type scale: `text-meta` 14/20, `text-body` 15/23, `text-subhead` 17/24, `text-title` 20/28, `text-display` 28/34. Radii: `--radius-field` 12px, `--radius-card` 16px, `--radius-pill` 999px. Spacing follows an 8px rhythm (8 inside a row, 16 inside a card, 24 between sections). Transitions are 150ms.
-
-Contrast, measured: primary button 16.8:1 light and 18:1 dark, secondary and ghost 16.8:1 / 15.6:1, accent on canvas 5.7:1 light and 7.1:1 dark, danger 6.5:1 / 7.0:1. The accent is used only for the send button and active states, never for body text.
-
-Dark mode follows `prefers-color-scheme`; `data-theme="dark"` or `data-theme="light"` on `<html>` forces one, which is how the dark screenshots were taken.
-
-### Chat API flow
-
-The Express API owns chat persistence and retrieval:
-
-1. `POST /api/chats` accepts a `documentId` and returns the existing chat for that document or creates one. A document that a newer upload replaced answers `409` with `code: document_superseded`, the superseded version and the id of the current one, so the UI can offer the current version instead of a dead end.
-2. `GET /api/chats` lists the user's conversations with the document title, message count and last activity. Only chats with at least one message, on a document that is still current, are returned, so the sidebar never links to a conversation that cannot be opened.
-3. `DELETE /api/chats/:id` deletes one conversation and its messages. The document stays.
-4. `GET /api/chats/:id/messages` returns its ordered message history.
-5. `POST /api/chats/:id/messages` accepts a question, retrieves matching passages from the chat's document, generates a grounded answer, and returns the assistant message with page citations and snippets.
-
-Citations are read from the bracketed numbers the answer uses, including grouped forms such as `[1, 2]`. The chat UI shows them as an expandable source row. Answers are returned complete; there is no token streaming.
-
-## Database (`supabase/schema.sql`)
-
-The database schema is defined in [supabase/schema.sql](supabase/schema.sql) and applied to Supabase project `chat-with-your-documents` (`wllsfuxdrfjalqjctmmh`) via migration `init_document_chat_schema`.
-
-- **Extension:** `vector` (`pgvector`) for `vector(384)` embeddings.
-- **Tables:** `documents`, `chunks`, `chats`, `messages`, `api_keys` (all user-scoped via `user_id`, with cascading deletes from `documents` down to `chunks`, `chats`, and `messages`).
-- **Indexes:** Partial index on active documents (`superseded_at is null`), B-tree indexes on `chunks(document_id)`, `chunks(user_id)`, and `messages(chat_id)`, plus `ivfflat` (`vector_cosine_ops`) on `chunks(embedding)`.
-- **RPC:** `match_chunks(p_document_id, p_query_embedding, p_limit)` returns matching chunks from non-superseded documents ordered by cosine similarity.
-
-> **Note:** After inserting initial chunk embeddings into `chunks`, run `REINDEX INDEX idx_chunks_embedding_ivfflat;` so the `ivfflat` index builds centroids from actual data.
-
-## What I tested
-
-`scripts/verify.sh` runs three end-to-end checks against a local API with two freshly created Supabase users (`User A` and `User B`):
-
-1. **Versioning:** Uploads `v1` (`policy is 30 days`) and `v2` (`policy is 45 days`) under the same title, confirms `v1` is superseded (`superseded_at` set, excluded from `GET /api/documents`), asks `"what is the policy"`, and verifies the answer states `45` days with citations only from `v2`.
-2. **Deletion:** Deletes `v2` via `DELETE /api/documents/:id`, verifies the response returns `deletedChunks` and `deletedChats` counts, and confirms the associated chat and messages were removed by cascade (`404` on `GET /api/chats/:id/messages`).
-3. **Isolation:** Verifies `User B` receives `404` (never `403`) when attempting to read status, open a chat, read messages, send a message, or delete `User A`'s document.
-
-### How to run
-
-Start the API (`cd api && npm run dev`), then run:
-
-```bash
-GEMINI_API_KEY="your-gemini-key" bash scripts/verify.sh
-```
+There is also `scripts/verify.sh`, which exercises versioning, deletion and cross-user isolation against a local API.
 
 ## Deployment
 
-Both apps run on AWS, in the account's Free plan, region `ap-south-1`.
+Both halves run on AWS in the account's Free plan, region `ap-south-1`.
 
-- **Web:** https://main.d2kti8af7yndnl.amplifyapp.com - AWS Amplify Hosting, a static export of `web/` deployed to branch `main`.
-- **API:** https://4ti9w0e9bh.execute-api.ap-south-1.amazonaws.com/prod - the Express app on AWS Lambda (`cwyd-api`, `nodejs22.x`) behind an API Gateway REST API (`cwyd-api-gw`, stage `prod`).
-
-Layout:
-
-- `api/src/app.ts` builds the Express app, `api/src/index.ts` serves it locally, and `api/src/lambda.ts` wraps the same app with `serverless-http` for Lambda.
-- The Lambda bundle is built with esbuild from `api/src/lambda.ts`. The package also ships `pdf-parse` and `node-ensure` un-bundled, because `pdf-parse`'s pdf.js build loads files by path at runtime. PDFs are parsed in memory, so nothing depends on a writable disk.
-- Lambda environment variables: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `KEY_ENCRYPTION_SECRET`.
-- The API Gateway route is a `/{proxy+}` proxy with `multipart/form-data` set as a binary media type, so PDF uploads reach the API untouched.
-
-Building the web bundle for hosting:
+- **API:** Lambda `cwyd-api` (`nodejs22.x`, 1024 MB, 29s timeout) behind an API Gateway REST API (`cwyd-api-gw`, stage `prod`) with a `/{proxy+}` route and `multipart/form-data` marked as a binary media type so uploads pass through untouched. Environment: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `KEY_ENCRYPTION_SECRET`.
+- **Web:** Amplify Hosting, branch `main`, serving a static export of `web/` with one rewrite rule so `/documents/<id>` resolves to the document page.
 
 ```bash
+# API bundle and deploy
+cd api
+npx esbuild src/lambda.ts --bundle --platform=node --target=node22 \
+  --format=cjs --outfile=dist-lambda/index.cjs --external:pdf-parse
+# zip index.cjs + pdf-parse + node-ensure, then update the function code
+
+# Web
 cd web
 STATIC_EXPORT=1 NEXT_PUBLIC_API_URL=<api-url> npm run build:static
+# upload out/ to the Amplify branch
 ```
 
-Upload `web/out` to the Amplify branch. The hosting rule rewrites `/documents/<id>` to the `/documents/` page, which reads the id from the URL path.
+`pdf-parse` and `node-ensure` ship un-bundled because the pdf.js build resolves its own files by path at runtime; a bundle-everything build fails at the first upload.
 
 Limits that come from the hosting layer:
 
-- API Gateway caps a request at **10 MB**, so a PDF over roughly 10 MB is rejected before it reaches the API even though the API allows 25 MB. Larger uploads need a direct-to-Supabase-storage path.
-- The gateway's integration timeout is **29 seconds**, so a very large PDF can time out while its chunks are being embedded.
+- API Gateway caps a request at **10 MB**, so a PDF over roughly 10 MB is rejected before it reaches the API even though the API allows 25 MB. Larger files need a direct-to-storage upload path.
+- The gateway's integration timeout is **29 seconds**, so a very large PDF can time out while its passages are being embedded.
 
-Each user brings their own model provider key: after signing up, a user opens `/settings`, picks Gemini or OpenAI and saves their key. The API stores it encrypted with `KEY_ENCRYPTION_SECRET`, and questions cannot be answered until that key exists.
+## API reference
 
-## Build Log
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | liveness |
+| `POST` | `/api/auth/signup` | create an account, returns an access token |
+| `POST` | `/api/auth/signin` | sign in, returns an access token |
+| `GET` | `/api/documents` | list the account's current documents |
+| `POST` | `/api/documents` | upload a PDF (multipart: `title`, `file`) |
+| `GET` | `/api/documents/:id/status` | ingestion status and passage count |
+| `DELETE` | `/api/documents/:id` | delete a document with its chunks and chats |
+| `GET` | `/api/chats` | conversations, current documents only |
+| `POST` | `/api/chats` | get-or-create the chat for a document (`409` if replaced) |
+| `GET` | `/api/chats/:id/messages` | message history with citations |
+| `POST` | `/api/chats/:id/messages` | ask a question, returns the answer with citations |
+| `DELETE` | `/api/chats/:id` | delete one conversation, keep the document |
+| `GET` | `/api/settings/api-key` | whether a provider key is configured |
+| `PUT` | `/api/settings/api-key` | save provider, model and key (encrypted) |
+| `POST` | `/api/settings/test` | check a key or model with a tiny prompt |
 
-See [AI-NOTES.md](AI-NOTES.md) for the step-by-step log from Prompt 1 through the current state.
+Every `/api` route except sign-up and sign-in requires `Authorization: Bearer <supabase access token>`.
+
+## Design system
+
+One button component, one card and field style, a five-step type scale (14/15/17/20/28), an 8px spacing rhythm, and light/dark palettes defined as CSS variables in `web/app/globals.css`. The accent colour is used only for the send button and active states. The full token table, with measured contrast ratios, is at the top of that file; conventions for future changes are in [AGENTS.md](AGENTS.md).
+
+## Decisions
+
+[AI-NOTES.md](AI-NOTES.md) is the engineering log: chunking and retrieval choices, what I got wrong and changed, and why the versioning model looks the way it does.
+
+## Repository layout
+
+```text
+api/          Express + TypeScript API (Lambda entry, routes, PDF parsing, RAG)
+web/          Next.js App Router front end (sidebar, conversation, composer, sources)
+supabase/     schema.sql: tables, indexes, match_chunks
+docs/         screenshots
+scripts/      verify.sh — versioning, deletion and isolation checks
+```
